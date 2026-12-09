@@ -1,14 +1,31 @@
-import { Fragment, type ReactNode } from 'react';
+import { Component, Fragment, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { publishableDoc } from '../sync/community';
 
 /**
  * A chapter's text for readers, built as React elements from the editor's
  * JSON: never HTML, so a published chapter cannot carry a script. Anything
- * the editor does not make is dropped by publishableDoc first.
+ * the editor does not make is dropped by publishableDoc first. If a chapter
+ * still fails to render, only the text gives way, not the whole page.
  */
 export function StoryText({ doc }: { doc: JSONContent }) {
-  return <div className="story-text">{children(publishableDoc(doc))}</div>;
+  return (
+    <TextBoundary>
+      <div className="story-text">{children(publishableDoc(doc))}</div>
+    </TextBoundary>
+  );
+}
+
+class TextBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed
+      ? <p className="story-text-error">Não foi possível mostrar o texto deste capítulo.</p>
+      : this.props.children;
+  }
 }
 
 const children = (node: JSONContent) => (node.content ?? []).map((n, i) => render(n, i));

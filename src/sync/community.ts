@@ -292,18 +292,30 @@ export function excerpt(doc: JSONContent) {
 const ALIGN = new Set(['left', 'center', 'right', 'justify']);
 const BLOCKS = new Set(['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'horizontalRule', 'pageBreak', 'hardBreak', 'text']);
 const MARKS = new Set(['bold', 'italic', 'strike', 'underline']);
+// The editor never nests this deep (31 lists inside lists); a deeper doc is
+// cut here so reading it cannot overflow the stack.
+const MAX_DEPTH = 64;
+
+const isObject = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * Only what the reader knows how to show: the editor's nodes and marks, the
  * alignment, the heading level. Runs before sending and again when reading,
- * since the server takes any JSON the author's account sends.
+ * since the server takes any JSON the author's account sends: so nothing
+ * here may assume a shape (null, a string, `content` that is not a list).
  */
-export function publishableDoc(node: JSONContent): JSONContent {
-  const content = (node.content ?? []).filter((n) => n && BLOCKS.has(n.type ?? '')).map(publishableDoc);
+export function publishableDoc(input: JSONContent, depth = 0): JSONContent {
+  const node: JSONContent = isObject(input) ? input : {};
+  const kids = Array.isArray(node.content) && depth < MAX_DEPTH ? node.content : [];
+  const content = kids
+    .filter((n) => isObject(n) && BLOCKS.has(n.type as string))
+    .map((n) => publishableDoc(n, depth + 1));
   const out: JSONContent = { type: node.type === 'doc' ? 'doc' : node.type };
   if (node.type === 'text') {
     out.text = typeof node.text === 'string' ? node.text : '';
-    const marks = (node.marks ?? []).filter((m) => MARKS.has(m.type)).map((m) => ({ type: m.type }));
+    const marks = (Array.isArray(node.marks) ? node.marks : [])
+      .filter((m) => isObject(m) && MARKS.has(m.type))
+      .map((m) => ({ type: m.type }));
     if (marks.length) out.marks = marks;
     return out;
   }
