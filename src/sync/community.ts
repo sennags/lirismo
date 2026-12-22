@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import type { Chapter, Story } from '../db';
+import { useCoverUrl } from '../components/Cover';
 import { toGenre } from '../lib/genres';
+import { coverThumb } from '../lib/image';
 import { plainText } from '../lib/text';
 import { supabase } from './supabase';
 
@@ -96,6 +98,8 @@ export type FeedItem = {
   genre: string;
   cover_color: string;
   cover_path: string | null;
+  /** The small cover, a data URL; empty in stories published before it existed. */
+  cover_thumb: string;
   author_name: string;
   chapter_count: number;
   last_chapter_at: string;
@@ -184,12 +188,17 @@ const coverPath = (userId: string, storyId: string) => `${userId}/publicada-${st
  */
 async function savePublication(userId: string, authorName: string, story: Story): Promise<string> {
   let cover: string | null = null;
+  let thumb = '';
   if (story.coverImage) {
     const { error } = await supabase!.storage
       .from('covers')
       .upload(coverPath(userId, story.id), story.coverImage, { upsert: true, contentType: story.coverImage.type || 'image/jpeg' });
     if (error) console.warn('Capa publicada', error);
-    else cover = coverPath(userId, story.id);
+    else {
+      cover = coverPath(userId, story.id);
+      // Without it the Home downloads the whole cover: no reason not to publish.
+      thumb = await coverThumb(story.coverImage).catch(() => '');
+    }
   }
   const { data, error } = await supabase!
     .from('publications')
@@ -201,6 +210,7 @@ async function savePublication(userId: string, authorName: string, story: Story)
         genre: toGenre(story.genre),
         cover_color: /^#[0-9A-Fa-f]{6}$/.test(story.coverColor) ? story.coverColor : '#2F4A3F',
         cover_path: cover,
+        cover_thumb: thumb,
         author_name: authorName.slice(0, 60),
       },
       { onConflict: 'user_id,story_id' },
@@ -352,4 +362,14 @@ export function usePublishedCover(path: string | null): Blob | undefined {
     };
   }, [path]);
   return blob;
+}
+
+/**
+ * The cover the Home shows: the small one that came with the story, or, for
+ * a story published before it existed, the whole one from Storage.
+ */
+export function useFeedCover(item: FeedItem): string | undefined {
+  const thumb = (item.cover_path && item.cover_thumb) || undefined;
+  const whole = useCoverUrl(usePublishedCover(thumb ? null : item.cover_path));
+  return thumb ?? whole;
 }

@@ -15,7 +15,7 @@ import {
   getFeatured,
   listFeed,
   listShelves,
-  usePublishedCover,
+  useFeedCover,
   type Collection,
   type FeedCursor,
   type FeedItem,
@@ -257,14 +257,15 @@ function ReadLink({ item, className }: { item: FeedItem; className: string }) {
 }
 
 /** The average color of an image, from a 1 × 1 copy of it. */
-async function averageColor(blob: Blob): Promise<string | undefined> {
+async function averageColor(url: string): Promise<string | undefined> {
   try {
-    const bitmap = await createImageBitmap(blob);
+    const image = new Image();
+    image.src = url;
+    await image.decode();
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
     const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(bitmap, 0, 0, 1, 1);
-    bitmap.close();
+    ctx.drawImage(image, 0, 0, 1, 1);
     const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
     return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
   } catch {
@@ -277,7 +278,7 @@ async function averageColor(blob: Blob): Promise<string | undefined> {
  * the banner in the cover's color, darkened so light letters always read.
  */
 function Banner({ item }: { item: FeedItem }) {
-  const cover = usePublishedCover(item.cover_path);
+  const cover = useFeedCover(item);
   const [color, setColor] = useState(item.cover_color);
   useEffect(() => {
     if (!cover) return setColor(item.cover_color);
@@ -293,7 +294,7 @@ function Banner({ item }: { item: FeedItem }) {
   return (
     <section className="home-banner" style={{ background: `color-mix(in srgb, ${color} 42%, #14110d)` }} aria-label="Destaque do dia">
       <Link to={`/ler/${item.id}`} className="home-banner-cover" aria-label={`${item.title}, página da história`}>
-        <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color, coverImage: cover }} size="fill" />
+        <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color }} imageUrl={cover} size="fill" />
       </Link>
       <div className="home-banner-body">
         <span className="home-banner-kicker">
@@ -338,7 +339,7 @@ function Mosaic({ items, shelves, onShelf }: { items: FeedItem[]; shelves: Shelf
 }
 
 function StoryTile({ item, big }: { item: FeedItem; big: boolean }) {
-  const cover = usePublishedCover(item.cover_path);
+  const cover = useFeedCover(item);
   const tag = tagOf(item);
   const by = item.handle ? `@${item.handle}` : item.author_name;
   return (
@@ -347,7 +348,7 @@ function StoryTile({ item, big }: { item: FeedItem; big: boolean }) {
       className={`home-tile ${big ? 'is-big' : ''}`}
       aria-label={[item.title, by && `de ${by}`, tag?.text].filter(Boolean).join(', ')}
     >
-      <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color, coverImage: cover }} size="fill" />
+      <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color }} imageUrl={cover} size="fill" />
       {tag && <span className={`home-tag ${tag.isNew ? 'is-new' : ''}`}>{tag.text}</span>}
       {(cover || big) && (
         <span className="home-tile-caption">

@@ -25,10 +25,13 @@ type CoverProps = {
   story: Pick<Story, 'title' | 'genre' | 'coverColor' | 'coverImage'>;
   /** `fill` takes the size of the box around it (the Home's mosaic). */
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'fill';
+  /** An image that already has an address, in place of `coverImage`. */
+  imageUrl?: string;
 };
 
-export function Cover({ story, size = 'md' }: CoverProps) {
-  const url = useCoverUrl(story.coverImage);
+export function Cover({ story, size = 'md', imageUrl }: CoverProps) {
+  const own = useCoverUrl(story.coverImage);
+  const url = imageUrl ?? own;
   const ink = coverInk(story.coverColor);
   return (
     <span
