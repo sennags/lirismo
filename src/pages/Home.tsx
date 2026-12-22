@@ -6,7 +6,7 @@ import { Book3D } from '../components/Book3D';
 import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
 import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
-import { chapterLabel, plural } from '../lib/text';
+import { plural } from '../lib/text';
 import { minutesOf, useReadingProgress } from '../lib/reading';
 import {
   getFeatured,
@@ -33,7 +33,7 @@ let lastShelves: Shelf[] = [];
 
 /**
  * The Home: the story of the day on a wall in its cover's color; below it,
- * the story the author was writing (or an invitation to start),
+ * an invitation to write, for who has no story yet,
  * the cabinet that filters by collection, and the community's
  * stories, each a book with its library card, newest chapter first. Stories
  * come a page at a time ("Carregar mais").
@@ -117,7 +117,9 @@ export function Home() {
   const items = (feed ?? []).filter((f) => collection || f.id !== featured?.id);
   const cover = useFeedCover(featured ?? NO_STORY);
   const color = useVividColor(featured?.id ?? '', featured?.cover_color ?? EMPTY_WALL, cover);
-  const writing = <Writing signedIn={!!account.email} />;
+  // undefined while it loads: no invitation flashes for who already writes.
+  const hasStory = useLiveQuery(async () => (await db.stories.filter((s) => !isInTrash(s)).count()) > 0, []);
+  const invitation = hasStory === false && <Invitation signedIn={!!account.email} />;
 
   return (
     <div className="home" style={{ '--wall-from': color } as CSSProperties}>
@@ -125,11 +127,11 @@ export function Home() {
         <TopBar />
         {featured && <Banner item={featured} cover={cover} color={color} />}
         {featured === undefined && <div className="home-hero-space" />}
-        {featured === null && <div className="home-hero-writing">{writing}</div>}
+        {featured === null && invitation && <div className="home-hero-writing">{invitation}</div>}
       </div>
 
       <main className="home-main">
-        {featured !== null && <div className={featured ? 'home-beside' : ''}>{writing}</div>}
+        {featured !== null && <div className={featured ? 'home-beside' : ''}>{invitation}</div>}
 
         {account.configured && (
           <div className="wall home-cabinet" role="group" aria-label="Filtrar as histórias">
@@ -185,38 +187,12 @@ export function Home() {
 /** Stands in for the story of the day while there is none. */
 const NO_STORY = { cover_path: null, cover_thumb: null };
 
-/** The story the author was writing, by its synopsis; without a story, an invitation to start one. */
-function Writing({ signedIn }: { signedIn: boolean }) {
-  const recent = useLiveQuery(async () => {
-    const stories = (await db.stories.orderBy('updatedAt').reverse().toArray()).filter((s) => !isInTrash(s));
-    const story = stories[0];
-    const chapter = story?.lastChapterId ? await db.chapters.get(story.lastChapterId) : undefined;
-    return { story, chapter };
-  }, []);
-  if (!recent) return <div className="home-writing" />;
-  const { story, chapter } = recent;
-
-  if (story && chapter) {
-    // Without a synopsis, the story's title takes its place.
-    const synopsis = story.synopsis.trim();
-    const title = chapter.title.trim();
-    const label = chapterLabel(chapter.order);
-    const where = (title ? `em “${title}”` : `no ${label.toLowerCase()}`) + (synopsis && `, de ${story.title}`);
-    return (
-      <Link to={`/historia/${story.id}/capitulo/${chapter.id}`} className="home-writing">
-        <span className="home-writing-line">{synopsis || story.title}</span>
-        <span className="home-writing-where">
-          {chapter.wordCount ? `Você parou ${where}` : `Uma folha em branco espera você ${where}`}
-        </span>
-      </Link>
-    );
-  }
+/** For who has no story yet: an invitation to start one. Who has finds it in the library. */
+function Invitation({ signedIn }: { signedIn: boolean }) {
   return (
     <Link to="/biblioteca" className="home-writing">
       <span className="home-writing-line">Escreva a sua também</span>
-      <span className="home-writing-where">
-        {story ? 'Abra a biblioteca e continue a sua história' : 'Comece uma história e publique um capítulo de cada vez'}
-      </span>
+      <span className="home-writing-where">Comece uma história e publique um capítulo de cada vez</span>
       {!signedIn && <span className="home-writing-note">Sem conta, tudo fica guardado neste aparelho. Entre para publicar.</span>}
     </Link>
   );
