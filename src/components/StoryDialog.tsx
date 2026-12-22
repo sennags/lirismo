@@ -1,13 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { COVER_COLORS, createStory, db, STATUS_LABEL, storyStatus, TRASH_DAYS, trashStory, type Story, type StoryStatus } from '../db';
+import { COVER_COLORS, coverInk, createStory, db, STATUS_LABEL, storyStatus, TRASH_DAYS, trashStory, type Story, type StoryStatus } from '../db';
 import { shrinkCover } from '../lib/image';
 import { GENRES, toGenre } from '../lib/genres';
-import { Cover } from './Cover';
+import { useStoryColor } from '../lib/coverColor';
+import { Book3D } from './Book3D';
+import { useCoverUrl } from './Cover';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { useAccount } from './AccountDialogs';
 import { unpublishTrashed } from '../sync/community';
+import './StoryDialog.css';
 
 type Props = {
   story?: Story;
@@ -17,6 +20,8 @@ type Props = {
 // The picked image is shrunk before it is kept, so a large phone photo is fine.
 const MAX_COVER_BYTES = 15 * 1024 * 1024;
 const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** What a screen reader calls each of COVER_COLORS, in the same order. */
+const COLOR_NAMES = ['Vinho', 'Azul-noite', 'Verde', 'Ocre', 'Areia', 'Ameixa'];
 
 /**
  * Unsaved form contents. Closing the dialog keeps them, for a new story and
@@ -88,8 +93,17 @@ export function StoryDialog({ story, onClose }: Props) {
   // Only true while the form still holds a draft recovered on opening.
   const [recovered, setRecovered] = useState(() => !!restored && differs(restored, saved));
 
+  const titleField = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  const imageUrl = useCoverUrl(form.coverImage);
+  const color = useStoryColor({ id: story?.id ?? 'nova', coverColor: form.coverColor, coverImage: form.coverImage }) ?? form.coverColor;
+
   const changed = differs(form, saved);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const setTitle = (title: string) => {
+    setError('');
+    set('title', title);
+  };
 
   // Keep unsaved changes around; forget the draft once it matches what's saved.
   useEffect(() => {
@@ -99,7 +113,10 @@ export function StoryDialog({ story, onClose }: Props) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!form.title.trim()) return setError('Dê um título para a história.');
+    if (!form.title.trim()) {
+      titleField.current?.focus();
+      return setError('Dê um título para a história.');
+    }
     const data = {
       title: form.title.trim(),
       synopsis: form.synopsis.trim(),
@@ -168,25 +185,67 @@ export function StoryDialog({ story, onClose }: Props) {
     );
   }
 
+  const heading = story ? 'Detalhes da história' : 'Nova história';
   return (
-    <Modal title={story ? 'Detalhes da história' : 'Nova história'} onClose={onClose} locked>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {recovered && changed && (
-          <p className="draft-note">
-            {story ? 'Recuperamos as alterações que você não salvou.' : 'Recuperamos o rascunho que você começou.'}
-          </p>
-        )}
+    <Modal title={heading} onClose={onClose} locked bare="story-dialog">
+      <form onSubmit={submit}>
+        <div className="wall story-dialog-wall" style={{ '--wall-from': color } as CSSProperties}>
+          <Book3D
+            title={form.title}
+            coverColor={form.coverColor}
+            imageUrl={imageUrl}
+            backColor={color}
+            front={
+              form.coverImage ? undefined : (
+                <span className="cover" style={{ background: form.coverColor, color: coverInk(form.coverColor) }}>
+                  {/* The title is written on the cover itself. */}
+                  <textarea
+                    ref={titleField}
+                    className={`cover-title ${form.title.length > 60 ? 'is-longest' : form.title.length > 28 ? 'is-long' : ''}`}
+                    aria-label="Título"
+                    placeholder="Escreva o título na capa"
+                    data-autofocus
+                    value={form.title}
+                    onChange={(e) => setTitle(e.target.value.replace(/\s*\n\s*/g, ' '))}
+                    onKeyDown={(e) => {
+                      // A title has one line: Enter sends the form, as in any other field.
+                      if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }}
+                  />
+                  {form.genre && <span className="cover-genre">{form.genre}</span>}
+                </span>
+              )
+            }
+          />
+        </div>
 
-        <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-          <Cover story={form} size="md" />
-          <div style={{ flex: '1 1 240px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="story-dialog-fields">
+          <div className="dialog-head">
+            <h2>{heading}</h2>
+            <button type="button" className="icon-btn" aria-label="Fechar" onClick={onClose}>
+              <Icon name="close" />
+            </button>
+          </div>
+          {recovered && changed && (
+            <p className="draft-note">
+              {story ? 'Recuperamos as alterações que você não salvou.' : 'Recuperamos o rascunho que você começou.'}
+            </p>
+          )}
+
+          {/* An image already brings its own lettering: the title goes in a field. */}
+          {form.coverImage && (
             <label className="field">
               <span>Título</span>
-              <input className="input" value={form.title} onChange={(e) => set('title', e.target.value)} />
+              <input ref={titleField} value={form.title} onChange={(e) => setTitle(e.target.value)} />
             </label>
+          )}
+
+          <div className="story-dialog-pair">
             <label className="field">
               <span>Gênero</span>
-              <select className="select" value={form.genre} onChange={(e) => set('genre', e.target.value)}>
+              <select value={form.genre} onChange={(e) => set('genre', e.target.value)}>
                 <option value="">Sem gênero</option>
                 {GENRES.map((g) => (
                   <option key={g} value={g}>{g}</option>
@@ -194,88 +253,78 @@ export function StoryDialog({ story, onClose }: Props) {
               </select>
               {/* Free text from before the list, with no genre of the list to stand for it. */}
               {story?.genre && !toGenre(story.genre) && (
-                <span className="cover-hint">Antes estava “{story.genre}”. Escolha um da lista.</span>
+                <small>Antes estava “{story.genre}”. Escolha um da lista.</small>
               )}
             </label>
-          </div>
-        </div>
-
-        <label className="field">
-          <span>Sinopse</span>
-          <textarea className="textarea" value={form.synopsis} onChange={(e) => set('synopsis', e.target.value)} rows={3} />
-        </label>
-
-        <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-          <span>Capa</span>
-          <div className="cover-picker">
-            {COVER_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className="swatch"
-                aria-label={`Cor ${c}`}
-                aria-pressed={!form.coverImage && c === form.coverColor}
-                onClick={() => setForm((f) => ({ ...f, coverColor: c, coverImage: undefined }))}
-                style={{ background: c }}
-              />
-            ))}
-            <label className="btn btn-outline" aria-describedby={form.coverImage ? undefined : 'cover-hint'}>
-              <Icon name="image" size={16} />
-              {form.coverImage ? 'Trocar imagem' : 'Usar imagem'}
-              <input
-                type="file"
-                accept={COVER_TYPES.join(',')}
-                className="sr-only"
-                onChange={(e) => {
-                  pickImage(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-            {form.coverImage ? (
-              <button type="button" className="btn btn-ghost" onClick={() => set('coverImage', undefined)}>
-                <Icon name="close" size={16} />
-                Tirar imagem
-              </button>
-            ) : (
-              <span id="cover-hint" className="cover-hint">
-                JPG, PNG ou WebP
-                <br />
-                até 15 MB
-                <br />
-                ideal 600 × 900 px
-              </span>
+            {story && (
+              <label className="field">
+                <span>Fase</span>
+                <select value={form.status} onChange={(e) => set('status', e.target.value as StoryStatus)}>
+                  {Object.entries(STATUS_LABEL).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
+              </label>
             )}
           </div>
-        </fieldset>
 
-        {story && (
           <label className="field">
-            <span>Fase</span>
-            <select className="select" value={form.status} onChange={(e) => set('status', e.target.value as StoryStatus)}>
-              {Object.entries(STATUS_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </select>
+            <span>Sinopse</span>
+            <textarea value={form.synopsis} onChange={(e) => set('synopsis', e.target.value)} rows={3} />
           </label>
-        )}
 
-        {error && <p role="alert" style={{ margin: 0, color: 'var(--danger)' }}>{error}</p>}
+          <fieldset className="field">
+            <legend>Capa</legend>
+            <div className="cover-choice">
+              <div className="cover-colors">
+                {COVER_COLORS.map((c, i) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={COLOR_NAMES[i]}
+                    aria-pressed={!form.coverImage && c === form.coverColor}
+                    onClick={() => setForm((f) => ({ ...f, coverColor: c, coverImage: undefined }))}
+                    style={{ '--color': c } as CSSProperties}
+                  />
+                ))}
+              </div>
+              <div className="cover-image">
+                <label className="text-btn" aria-describedby="cover-hint">
+                  {form.coverImage ? 'Trocar imagem' : 'Usar imagem'}
+                  <input
+                    type="file"
+                    accept={COVER_TYPES.join(',')}
+                    className="sr-only"
+                    onChange={(e) => {
+                      pickImage(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {form.coverImage && (
+                  <button type="button" className="text-btn" onClick={() => set('coverImage', undefined)}>Tirar imagem</button>
+                )}
+              </div>
+            </div>
+            <small id="cover-hint">Imagem JPG, PNG ou WebP, até 15 MB. O ideal é 600 × 900 px.</small>
+          </fieldset>
 
-        <div className="dialog-actions">
-          {story && !changed && (
-            <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={() => setConfirmTrash(true)}>
-              <Icon name="trash" size={16} />
-              Mover para a lixeira
-            </button>
-          )}
-          {changed && (
-            <button type="button" className="btn btn-ghost" style={{ marginRight: 'auto' }} onClick={discard}>
-              {story ? 'Descartar alterações' : 'Limpar campos'}
-            </button>
-          )}
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn btn-primary">{story ? 'Salvar' : 'Criar e começar'}</button>
+          {error && <p role="alert" className="story-dialog-error">{error}</p>}
+
+          <div className="dialog-actions">
+            {story && !changed && (
+              <button type="button" className="text-btn is-danger is-first" onClick={() => setConfirmTrash(true)}>
+                Mover para a lixeira
+              </button>
+            )}
+            {changed && (
+              <button type="button" className="text-btn is-first" onClick={discard}>
+                {story ? 'Descartar alterações' : 'Limpar campos'}
+              </button>
+            )}
+            <button type="button" className="text-btn" onClick={onClose}>Cancelar</button>
+            <button type="submit" className="wall-btn">{story ? 'Salvar' : 'Criar e começar'}</button>
+          </div>
         </div>
       </form>
     </Modal>

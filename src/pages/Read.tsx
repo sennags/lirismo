@@ -144,7 +144,7 @@ function StoryPage({ story }: { story: Loaded }) {
       <article className="spread">
         <div className="spread-left">
           <div className="spread-plate">
-            <Cover story={{ title: p.title, genre: p.genre, coverColor: p.cover_color }} imageUrl={cover} size="fill" />
+            <Cover story={{ title: p.title, genre: p.genre, coverColor: p.cover_color }} imageUrl={cover} />
           </div>
         </div>
         <div className="spread-right" ref={page}>

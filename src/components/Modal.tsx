@@ -9,10 +9,12 @@ type ModalProps = {
   wide?: boolean;
   /** Ignore Esc and clicks on the backdrop; only the buttons close it. */
   locked?: boolean;
+  /** Only the window, with this class: the content draws its own heading and margins. */
+  bare?: string;
 };
 
 /** Native <dialog> shown as a modal while mounted. */
-export function Modal({ title, onClose, children, wide, locked: lockedProp }: ModalProps) {
+export function Modal({ title, onClose, children, wide, locked: lockedProp, bare }: ModalProps) {
   const locked = lockedProp || !onClose;
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -36,7 +38,8 @@ export function Modal({ title, onClose, children, wide, locked: lockedProp }: Mo
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={bare ? `dialog ${bare}` : 'dialog'}
+      aria-label={title}
       style={wide ? { width: 'min(760px, calc(100vw - 32px))' } : undefined}
       onKeyDown={(e) => {
         // Keys from a dialog opened on top of this one are that dialog's business.
@@ -55,17 +58,19 @@ export function Modal({ title, onClose, children, wide, locked: lockedProp }: Mo
         if (!locked && e.target === ref.current) onClose?.();
       }}
     >
-      <div className="dialog-body">
-        <div className="dialog-head">
-          <h2>{title}</h2>
-          {onClose && (
-            <button className="icon-btn" aria-label="Fechar" onClick={onClose}>
-              <Icon name="close" />
-            </button>
-          )}
+      {bare ? children : (
+        <div className="dialog-body">
+          <div className="dialog-head">
+            <h2>{title}</h2>
+            {onClose && (
+              <button className="icon-btn" aria-label="Fechar" onClick={onClose}>
+                <Icon name="close" />
+              </button>
+            )}
+          </div>
+          {children}
         </div>
-        {children}
-      </div>
+      )}
     </dialog>
   );
 }
