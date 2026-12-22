@@ -35,8 +35,8 @@ const COLLECTIONS: Record<Collection, { title: string; note: (n: number) => stri
 
 /**
  * The Home: the story of the day on a banner, and below it the community's
- * stories in a mosaic of covers, newest chapter first, with blocks that open
- * a collection or a genre. Above all, where the author stopped writing (or,
+ * stories, each a book with its library card, newest chapter first, with
+ * blocks that open a collection or a genre. Above all, where the author stopped writing (or,
  * without an account, an invitation to start). Stories come a page at a
  * time ("Carregar mais").
  */
@@ -61,7 +61,7 @@ export function Home() {
 
   useEffect(() => {
     if (!account.configured) return;
-    // The banner and the blocks are extras: without them, the mosaic still shows.
+    // The banner and the blocks are extras: without them, the stories still show.
     getFeatured(progress.current).then(setFeatured, (err) => console.error(err));
     listShelves().then(setShelves, (err) => console.error(err));
   }, [account.configured]);
@@ -172,7 +172,7 @@ export function Home() {
           </div>
         )}
 
-        {items.length > 0 && <Mosaic items={items} shelves={filtered ? [] : shelves} onShelf={openShelf} />}
+        {items.length > 0 && <StoryCards items={items} shelves={filtered ? [] : shelves} onShelf={openShelf} />}
 
         {next && (
           <div className="home-more">
@@ -231,7 +231,7 @@ function WritingBand({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-/** How far this reader got, or what is new: the little tag on a cover. */
+/** How far this reader got, or what is new: the stamp on a card. */
 function tagOf(item: FeedItem): { text: string; isNew?: boolean } | null {
   if (item.read_count > 0) {
     return item.next_chapter_id ? { text: `cap. ${item.next_position} de ${item.chapter_count}` } : { text: 'em dia' };
@@ -273,12 +273,8 @@ async function averageColor(url: string): Promise<string | undefined> {
   }
 }
 
-/**
- * The story of the day: the whole cover, never stretched, and the rest of
- * the banner in the cover's color, darkened so light letters always read.
- */
-function Banner({ item }: { item: FeedItem }) {
-  const cover = useFeedCover(item);
+/** The average color of the story's cover, or the author's color while (or if) there is no image. */
+function useCoverColor(item: FeedItem, cover: string | undefined) {
   const [color, setColor] = useState(item.cover_color);
   useEffect(() => {
     if (!cover) return setColor(item.cover_color);
@@ -288,6 +284,16 @@ function Banner({ item }: { item: FeedItem }) {
       alive = false;
     };
   }, [cover, item.cover_color]);
+  return color;
+}
+
+/**
+ * The story of the day: the whole cover, never stretched, and the rest of
+ * the banner in the cover's color, darkened so light letters always read.
+ */
+function Banner({ item }: { item: FeedItem }) {
+  const cover = useFeedCover(item);
+  const color = useCoverColor(item, cover);
   const tag = tagOf(item);
   const total = minutesOf(item.total_words);
 
@@ -312,50 +318,62 @@ function Banner({ item }: { item: FeedItem }) {
   );
 }
 
+/** Stories before the first pair of blocks, and between one pair and the next. */
+const SHELF_EVERY = [4, 12];
+
 /**
- * The stories as a mosaic of covers, always in the shape of a book: in each
- * page, the one with the most new chapters this week gets a big cover. The
- * blocks of collections and genres go in between, each one once.
+ * The stories, two to a row, each a book with a library card coming out of
+ * its pages. The blocks of collections and genres go in between, in pairs,
+ * each one once.
  */
-function Mosaic({ items, shelves, onShelf }: { items: FeedItem[]; shelves: Shelf[]; onShelf: (s: Shelf) => void }) {
-  const tiles: ReactNode[] = [];
+function StoryCards({ items, shelves, onShelf }: { items: FeedItem[]; shelves: Shelf[]; onShelf: (s: Shelf) => void }) {
+  const cards: ReactNode[] = [];
   let shelf = 0;
-  for (let start = 0; start < items.length; start += FEED_PAGE) {
-    const page = items.slice(start, start + FEED_PAGE);
-    const big = page.reduce((best, f) => (f.fresh_count > best.fresh_count ? f : best), page[0]);
-    page.forEach((f, i) => {
-      tiles.push(<StoryTile key={f.id} item={f} big={f === big} />);
-      if ((i === 4 || i === 11) && shelf < shelves.length) {
-        const s = shelves[shelf++];
-        tiles.push(<ShelfTile key={`${s.kind}:${s.key}`} shelf={s} onOpen={() => onShelf(s)} />);
-      }
-    });
-  }
-  return (
-    <section className="home-mosaic-wrap" aria-label="Lançamentos">
-      <div className="home-mosaic">{tiles}</div>
-    </section>
-  );
+  items.forEach((item, i) => {
+    cards.push(<StoryCard key={item.id} item={item} />);
+    if (!SHELF_EVERY.includes((i % FEED_PAGE) + 1)) return;
+    const pair = shelves.slice(shelf, shelf + 2);
+    shelf += pair.length;
+    if (pair.length) {
+      cards.push(
+        <div key={`blocos-${i}`} className="home-shelves">
+          {pair.map((s) => <ShelfTile key={`${s.kind}:${s.key}`} shelf={s} onOpen={() => onShelf(s)} />)}
+        </div>,
+      );
+    }
+  });
+  return <section className="home-cards" aria-label="Lançamentos">{cards}</section>;
 }
 
-function StoryTile({ item, big }: { item: FeedItem; big: boolean }) {
+/** The cover stays clean: title, author and what the story is about are on the card. */
+function StoryCard({ item }: { item: FeedItem }) {
   const cover = useFeedCover(item);
+  const color = useCoverColor(item, cover);
   const tag = tagOf(item);
-  const by = item.handle ? `@${item.handle}` : item.author_name;
+  const about = item.synopsis.trim() || item.next_excerpt;
+  const minutes = minutesOf(item.total_words);
   return (
-    <Link
-      to={`/ler/${item.id}`}
-      className={`home-tile ${big ? 'is-big' : ''}`}
-      aria-label={[item.title, by && `de ${by}`, tag?.text].filter(Boolean).join(', ')}
-    >
-      <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color }} imageUrl={cover} size="fill" />
-      {tag && <span className={`home-tag ${tag.isNew ? 'is-new' : ''}`}>{tag.text}</span>}
-      {(cover || big) && (
-        <span className="home-tile-caption">
-          {cover && <span className="home-tile-name">{item.title}</span>}
-          {big && <span className="home-tile-by">{by}</span>}
+    <Link to={`/ler/${item.id}`} className="home-card">
+      <span className="home-book" aria-hidden="true">
+        <span className="home-book-solid">
+          <span className="home-book-back" style={{ background: `color-mix(in srgb, ${color} 60%, #14110d)` }} />
+          <span className="home-book-pages" />
+          <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color }} imageUrl={cover} size="fill" />
         </span>
-      )}
+      </span>
+      <span className="home-file">
+        <span className="home-file-head">
+          <span className="home-file-title">{item.title}</span>
+          <span className="home-file-by">{item.handle ? `@${item.handle}` : item.author_name}</span>
+        </span>
+        <span className="home-file-body">
+          {about && <span className="home-file-about">{about}</span>}
+          <span className="home-file-foot">
+            <span>{[item.genre, minutes > 0 && `${minutes} min`].filter(Boolean).join(' · ')}</span>
+            {tag && <span className={`home-stamp ${tag.isNew ? 'is-new' : ''}`}>{tag.text}</span>}
+          </span>
+        </span>
+      </span>
     </Link>
   );
 }
