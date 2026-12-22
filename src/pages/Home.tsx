@@ -7,7 +7,7 @@ import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
 import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
 import { plural } from '../lib/text';
-import { minutesOf, useReadingProgress } from '../lib/reading';
+import { duration, minutesOf, useReadingProgress } from '../lib/reading';
 import {
   getFeatured,
   listFeed,
@@ -218,7 +218,7 @@ function ReadLink({ item, className }: { item: FeedItem; className: string }) {
   return (
     <Link to={`/ler/${item.id}/${item.next_chapter_id ?? item.last_chapter_id}`} className={className}>
       {upToDate ? 'Reler o último' : started ? `Continuar no ${item.next_position}` : 'Começar'}
-      {!upToDate && minutes > 0 && <span className="home-minutes">{minutes} min</span>}
+      {!upToDate && minutes > 0 && <span className="home-minutes">{duration(minutes)}</span>}
     </Link>
   );
 }
@@ -232,7 +232,7 @@ function Banner({ item, cover, color }: { item: FeedItem; cover: string | undefi
   const meta = [
     item.genre,
     plural(item.chapter_count, 'capítulo', 'capítulos'),
-    total > 0 && `${total} min`,
+    total > 0 && duration(total),
     item.handle ? `@${item.handle}` : item.author_name,
   ];
 
@@ -286,7 +286,7 @@ function StoryCard({ item }: { item: FeedItem }) {
         <span className="home-file-body">
           {about && <span className="home-file-about">{about}</span>}
           <span className="home-file-foot">
-            <span>{[item.genre, minutes > 0 && `${minutes} min`].filter(Boolean).join(' · ')}</span>
+            <span>{[item.genre, minutes > 0 && duration(minutes)].filter(Boolean).join(' · ')}</span>
             {tag && <span className={`home-stamp ${tag.isNew ? 'is-new' : ''}`}>{tag.text}</span>}
           </span>
         </span>
