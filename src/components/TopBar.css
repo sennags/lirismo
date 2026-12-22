@@ -151,7 +151,7 @@
   outline-color: var(--thread);
 }
 
-/* No room for everything: the page you are on leaves the menu, and the logo still goes home. */
+/* No room for everything: one link is left, "Início" in the library and "Biblioteca" elsewhere. The logo always goes home. */
 @media (max-width: 640px) {
   .topbar {
     gap: 8px;
@@ -165,6 +165,7 @@
     font-size: 25px;
   }
   .topbar-nav a.active,
+  .topbar-nav a:first-child:not(:has(+ .active)),
   .topbar-long {
     display: none;
   }

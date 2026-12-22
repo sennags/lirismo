@@ -45,3 +45,7 @@ export function useReadingProgress(): Progress {
     read,
   );
 }
+
+/** Words a reader goes through in a minute, for "8 min". */
+const WORDS_PER_MINUTE = 230;
+export const minutesOf = (words: number | null) => (words ? Math.max(1, Math.round(words / WORDS_PER_MINUTE)) : 0);

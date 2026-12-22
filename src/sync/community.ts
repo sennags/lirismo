@@ -30,6 +30,8 @@ export type Publication = {
   /** Keys of lib/bookLook.ts, or unknown ones from a newer app. */
   book_font: string;
   title_style: string;
+  /** The small cover, a data URL; empty in stories published before it existed. */
+  cover_thumb: string;
   chapter_count: number;
   last_chapter_at: string;
   profiles: { handle: string } | null;
@@ -50,7 +52,7 @@ export type PublishedChapterInfo = {
 
 export type PublishedChapter = PublishedChapterInfo & { content: JSONContent };
 
-const PUBLICATION_FIELDS = 'id, story_id, title, synopsis, genre, cover_color, cover_path, author_name, book_font, title_style, chapter_count, last_chapter_at, profiles(handle)';
+const PUBLICATION_FIELDS = 'id, story_id, title, synopsis, genre, cover_color, cover_path, cover_thumb, author_name, book_font, title_style, chapter_count, last_chapter_at, profiles(handle)';
 const CHAPTER_INFO_FIELDS = 'chapter_id, position, title, word_count, excerpt, source_updated_at, published_at, banner_path';
 
 /** The account went over the limits for published stories (supabase/schema.sql). */

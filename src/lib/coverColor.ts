@@ -110,6 +110,10 @@ export function useStoryColor(story: Pick<Story, 'id' | 'coverColor' | 'coverIma
   return color ?? last.current;
 }
 
+/** The last color of each story of the community, to paint its page while it still loads. */
+const lastOf = new Map<string, string>();
+export const knownColor = (id: string) => lastOf.get(id);
+
 /** The same for a story of the community, whose cover is already an address. */
 export function useVividColor(id: string, fallback: string, cover: string | undefined): string {
   const [, refresh] = useState(0);
@@ -127,5 +131,7 @@ export function useVividColor(id: string, fallback: string, cover: string | unde
     };
   }, [key, cover, fallback]);
 
-  return (key && found.get(key)) || fallback;
+  const color = (key && found.get(key)) || fallback;
+  if (id) lastOf.set(id, color);
+  return color;
 }
