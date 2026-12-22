@@ -8,6 +8,7 @@ import { ask, tell } from '../components/Ask';
 import { exportPdf } from '../lib/export';
 import { PublishButton } from '../components/PublishDialog';
 import { refreshPageCounts } from '../editor/pageCount';
+import { sheetLook } from '../lib/bookLook';
 import { chapterName } from '../lib/text';
 import './StoryLayout.css';
 
@@ -45,13 +46,16 @@ export function StoryLayout() {
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
-  // Once per story: bring stored page counts up to the current book format.
+  // Once per story, and again when its font changes: bring stored page counts up to date.
   const counted = useRef('');
   useEffect(() => {
-    if (!chapters || counted.current === storyId) return;
-    counted.current = storyId;
-    refreshPageCounts(chapters);
-  }, [chapters, storyId]);
+    // Right after going to another story, the last one's data is still here.
+    if (!chapters || story?.id !== storyId || chapters.some((c) => c.storyId !== storyId)) return;
+    const turn = `${storyId}/${sheetLook(story).font}`;
+    if (counted.current === turn) return;
+    counted.current = turn;
+    refreshPageCounts(story, chapters, () => counted.current !== turn);
+  }, [chapters, story, storyId]);
 
   if (story === null || !chapters || !scenes || !threads || !entries) return null;
   if (!story || story.deletedAt) return <Navigate to="/biblioteca" replace />;

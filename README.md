@@ -8,6 +8,7 @@ Um lugar para planejar, escrever e terminar suas histórias: capítulos, persona
 
 - **Estante de histórias**, separadas por fase: planejamento, escrita e revisão. Cada livro tem capa, sinopse e gênero, e o cartão "Continuar escrevendo" leva de volta ao último capítulo editado.
 - **Escrever numa folha de papel**, no formato de um livro (14 × 21 cm). O texto passa sozinho para a próxima página, cada capítulo começa numa página nova e tudo é salvo enquanto você digita.
+  - Aparência do livro: cinco fontes, cinco estilos de título e, se você quiser, uma imagem no alto de cada capítulo.
   - Travessão automático para os diálogos, alinhamento do parágrafo e modo foco.
   - Versões anteriores de cada capítulo, para ver, restaurar ou apagar.
 - **Planejamento em quadro**: cada capítulo é uma coluna e cada cena é um cartão, com objetivo, conflito, resultado, narrador e personagens. Arraste cartões e colunas para mudar a ordem. Ideias de cena que ainda não têm capítulo ficam guardadas na seção **Cenas**.

@@ -2,6 +2,7 @@ import { Extension, Node } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { applyGeometry, layoutCopy, sheetGeometry, type Break, type Geometry } from './layout';
+import { lookOf } from '../lib/bookLook';
 
 /**
  * Paper pagination for a single ProseMirror document.
@@ -100,9 +101,10 @@ function measure(view: EditorView, firstPage: number): PageLayout | null {
   const sheet = view.dom.closest('.sheet') as HTMLElement | null;
   const width = sheet?.getBoundingClientRect().width;
   if (!sheet || !width) return null;
-  const g: Geometry = sheetGeometry(width);
+  const look = lookOf(sheet);
+  const g: Geometry = sheetGeometry(width, look.banner);
   applyGeometry(sheet, g);
-  const layout = layoutCopy(view.dom, view.state.doc, g);
+  const layout = layoutCopy(view.dom, view.state.doc, g, look);
   if (!layout) return null;
   return {
     breaks: layout.breaks.map(round),

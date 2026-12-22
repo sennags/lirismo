@@ -67,3 +67,11 @@ export const COVER_HEIGHT = 576;
 export const COVER_MAX_BYTES = 300 * 1024;
 
 export const shrinkCover = (file: Blob) => fillJpeg(file, COVER_WIDTH, COVER_HEIGHT, 0.82);
+
+/*
+ * The image across the top of a chapter: as wide as the book's page and as
+ * tall as BANNER_H (book.ts), at 2.7 px per point. About 30 KB for a photo.
+ */
+export const BANNER_WIDTH = 1058;
+export const BANNER_HEIGHT = 400;
+export const cutBanner = (file: Blob, crop: Crop) => cutJpeg(file, crop, BANNER_WIDTH, BANNER_HEIGHT, 0.8);

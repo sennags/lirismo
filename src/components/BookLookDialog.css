@@ -1,0 +1,84 @@
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.look fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.look-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.look-choice {
+  text-align: center;
+  gap: 4px;
+}
+.look-font {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sheet-bg);
+  color: var(--sheet-ink);
+  font-size: 16px;
+  white-space: nowrap;
+}
+.look-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+/* A small sheet with the real title rules (ChapterEditor.css), only the heading. */
+.sheet.look-title {
+  --u: 0.62px;
+  --heading-h: 78px;
+  display: block;
+  height: 80px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.look-title .sheet-heading,
+.look-title .sheet-eyebrow {
+  display: block;
+}
+.look-title .sheet-heading {
+  padding-top: 20px;
+}
+.look-title[data-title='numero'] .sheet-heading {
+  padding-top: 10px;
+}
+.look-image {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-soft);
+}
+.look-image h3 {
+  margin: 0;
+  font-family: var(--sans);
+}
+.look-banner {
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 1058 / 400;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.look-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

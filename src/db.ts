@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { JSONContent } from '@tiptap/react';
 import { syncMiddleware } from './sync/middleware';
+import type { BookFont, TitleStyle } from './lib/bookLook';
 
 export type StoryStatus = 'escrita' | 'revisao' | 'feito';
 
@@ -25,6 +26,9 @@ export interface Story {
   status: StoryStatus;
   coverColor: string;
   coverImage?: Blob;
+  /** The look of the book (src/lib/bookLook.ts); unset: the default. */
+  bookFont?: BookFont;
+  titleStyle?: TitleStyle;
   lastChapterId?: string;
   /** Set while the story sits in the trash. */
   deletedAt?: number;
@@ -47,6 +51,12 @@ export interface Chapter {
   content: JSONContent;
   wordCount: number;
   pageCount: number;
+  /**
+   * The image across the top of the chapter, optional. Each image picked gets
+   * a new id; an id without the image means it has yet to be downloaded.
+   */
+  bannerId?: string;
+  bannerImage?: Blob;
   createdAt: number;
   updatedAt: number;
 }
@@ -293,6 +303,11 @@ export async function deleteChapter(chapter: Chapter) {
       await db.stories.update(story.id, { lastChapterId: rest[0]?.id });
     }
   });
+}
+
+/** Sets the image across the top of a chapter, or takes it off. */
+export async function setChapterBanner(id: string, image: Blob | undefined) {
+  await db.chapters.update(id, { bannerImage: image, bannerId: image && uid(), updatedAt: Date.now() });
 }
 
 /** Swap a chapter with its neighbour (dir -1 = up, 1 = down). */

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { coverInk, type Story } from '../db';
+import { useEffect, useMemo, useState } from 'react';
+import { coverInk, type Chapter, type Story } from '../db';
 
 /** Object URL for a stored cover image, revoked when it changes. */
 export function useCoverUrl(blob?: Blob) {
@@ -11,6 +11,14 @@ export function useCoverUrl(blob?: Blob) {
     return () => URL.revokeObjectURL(u);
   }, [blob]);
   return url;
+}
+
+/** Object URL of the chapter's image. Every save hands over a new copy of the same Blob: the URL changes only with the id. */
+export function useBannerUrl(chapter?: Pick<Chapter, 'bannerId' | 'bannerImage'>) {
+  const id = chapter?.bannerImage && chapter.bannerId;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const image = useMemo(() => chapter?.bannerImage, [id]);
+  return useCoverUrl(image);
 }
 
 type CoverProps = {

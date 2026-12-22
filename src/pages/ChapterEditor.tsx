@@ -10,7 +10,10 @@ import { bookPages } from '../editor/layout';
 import { Icon } from '../components/Icon';
 import { ReferencePanel } from '../components/ReferencePanel';
 import { VersionsDialog } from '../components/VersionsDialog';
-import { chapterLabel, countWords, formatNumber } from '../lib/text';
+import { BookLookDialog } from '../components/BookLookDialog';
+import { useBannerUrl } from '../components/Cover';
+import { loadBookFont, lookAttributes, openingLabel, sheetLook } from '../lib/bookLook';
+import { countWords, formatNumber } from '../lib/text';
 import { AUTO_SHEET, setSettings, SHEET_LABEL, useSettings } from '../lib/settings';
 import { useStory } from './StoryLayout';
 import './ChapterEditor.css';
@@ -47,6 +50,12 @@ function ChapterSheet({ chapter }: { chapter: Chapter }) {
   const [toolsOpen, setToolsOpen] = useState(true);
   const [refsOpen, setRefsOpen] = useState(isWide);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
+
+  // `chapter` is the record as it was when opened; the image can change meanwhile.
+  const live = chapters.find((c) => c.id === chapter.id);
+  const look = sheetLook(story, live ?? chapter);
+  const bannerUrl = useBannerUrl(live);
 
   // Pages of the chapters before this one, so numbering runs through the book.
   const firstPage = useMemo(
@@ -105,7 +114,7 @@ function ChapterSheet({ chapter }: { chapter: Chapter }) {
     pendingSave.current = 0;
     setSaveState('saving');
     const json = latest.current;
-    const pages = editor && !editor.isDestroyed ? bookPages(editor.view.dom, editor.state.doc) : chapter.pageCount;
+    const pages = editor && !editor.isDestroyed ? (bookPages(editor.view.dom, editor.state.doc) ?? chapter.pageCount) : chapter.pageCount;
     chapter.pageCount = pages;
     await saveChapterContent(chapter, json, countWords(json), pages);
     setSaveState((s) => (s === 'saving' ? 'saved' : s));
@@ -142,11 +151,22 @@ function ChapterSheet({ chapter }: { chapter: Chapter }) {
     if (!layout || !editor || editor.isDestroyed) return;
     updateCursorPage(editor);
     const pages = bookPages(editor.view.dom, editor.state.doc);
-    if (pages !== chapter.pageCount) {
+    if (pages !== null && pages !== chapter.pageCount) {
       chapter.pageCount = pages;
       db.chapters.update(chapter.id, { pageCount: pages });
     }
   }, [layout, chapter, editor, updateCursorPage]);
+
+  // Another font, or the image coming in or out, moves the text: lay the pages out again.
+  useEffect(() => {
+    let alive = true;
+    loadBookFont(look.font).then(() => {
+      if (alive && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [look.font, look.banner, editor]);
 
   // Renumber pages when an earlier chapter grows or shrinks.
   useEffect(() => {
@@ -205,6 +225,12 @@ function ChapterSheet({ chapter }: { chapter: Chapter }) {
           </span>
           {!focus && <SheetColorButton />}
           {!focus && (
+            <button className="btn btn-ghost top-btn" aria-label="Aparência do livro" title="Fonte, título e imagem do capítulo" onClick={() => setLookOpen(true)}>
+              <Icon name="type" size={16} />
+              <span className="top-label">Aparência</span>
+            </button>
+          )}
+          {!focus && (
             <button className="btn btn-ghost top-btn" aria-label="Versões" title="Versões" onClick={() => setVersionsOpen(true)}>
               <Icon name="history" size={16} />
               <span className="top-label">Versões</span>
@@ -218,9 +244,10 @@ function ChapterSheet({ chapter }: { chapter: Chapter }) {
           )}
         </div>
 
-        <article className="sheet">
+        <article className="sheet" {...lookAttributes(look)}>
           <header className="sheet-heading">
-            <p className="sheet-eyebrow">{chapterLabel(chapter.order)}</p>
+            {look.banner && (bannerUrl ? <img className="sheet-banner" src={bannerUrl} alt="" /> : <span className="sheet-banner" />)}
+            <p className="sheet-eyebrow">{openingLabel(chapter.order, look.title)}</p>
             <label className="sr-only" htmlFor="chapter-title">Título do capítulo</label>
             <input
               id="chapter-title"
@@ -275,6 +302,7 @@ function ChapterSheet({ chapter }: { chapter: Chapter }) {
       </main>
 
       {refsOpen && !focus && <ReferencePanel storyId={story.id} chapterId={chapter.id} onClose={() => setRefsOpen(false)} />}
+      {lookOpen && <BookLookDialog story={story} chapter={live ?? chapter} onClose={() => setLookOpen(false)} />}
       {versionsOpen && editor && <VersionsDialog chapterId={chapter.id} editor={editor} onClose={() => setVersionsOpen(false)} />}
     </>
   );
