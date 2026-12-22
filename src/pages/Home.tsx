@@ -6,7 +6,6 @@ import { Book3D } from '../components/Book3D';
 import { withCaret } from '../components/Caret';
 import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
-import { GenreSearch } from '../components/GenreSearch';
 import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
 import { chapterLabel, lastSentence, plural } from '../lib/text';
 import { useReadingProgress } from '../lib/reading';
@@ -40,13 +39,12 @@ let lastShelves: Shelf[] = [];
 /**
  * The Home: the story of the day on a wall in its cover's color; below it,
  * the sentence where the author stopped writing (or an invitation to start),
- * the cabinet that filters by collection or genre, and the community's
+ * the cabinet that filters by collection, and the community's
  * stories, each a book with its library card, newest chapter first. Stories
  * come a page at a time ("Carregar mais").
  */
 export function Home() {
   const account = useAccount();
-  const [genre, setGenre] = useState('');
   const [collection, setCollection] = useState<Collection>();
   // undefined while the first page loads; null when it failed.
   const [feed, setFeed] = useState<FeedItem[] | null>();
@@ -63,7 +61,6 @@ export function Home() {
   progress.current = useReadingProgress();
   // Answers to an older request (another filter) are dropped.
   const request = useRef(0);
-  const filtered = !!genre || !!collection;
 
   useEffect(() => {
     if (!account.configured) return setFeatured(null);
@@ -85,7 +82,7 @@ export function Home() {
     setFiltering(true);
     setNext(null);
     setMoreFailed(false);
-    listFeed({ genre, collection }, progress.current).then(
+    listFeed({ collection }, progress.current).then(
       (page) => {
         if (mine !== request.current) return;
         setFeed(page.items);
@@ -99,7 +96,7 @@ export function Home() {
         setFiltering(false);
       },
     );
-  }, [genre, collection, account.configured]);
+  }, [collection, account.configured]);
 
   async function loadMore() {
     if (!next || !feed) return;
@@ -107,7 +104,7 @@ export function Home() {
     setLoadingMore(true);
     setMoreFailed(false);
     try {
-      const page = await listFeed({ genre, collection }, progress.current, next);
+      const page = await listFeed({ collection }, progress.current, next);
       if (mine !== request.current) return;
       // A story that got a new chapter meanwhile could show up twice.
       const have = new Set(feed.map((f) => f.id));
@@ -122,7 +119,7 @@ export function Home() {
   }
 
   // The banner's story is not repeated right below it, except as the answer to a filter.
-  const items = (feed ?? []).filter((f) => filtered || f.id !== featured?.id);
+  const items = (feed ?? []).filter((f) => collection || f.id !== featured?.id);
   const cover = useFeedCover(featured ?? NO_STORY);
   const color = useVividColor(featured?.id ?? '', featured?.cover_color ?? EMPTY_WALL, cover);
   const writing = <Writing signedIn={!!account.email} />;
@@ -141,14 +138,7 @@ export function Home() {
 
         {account.configured && (
           <div className="wall home-cabinet" role="group" aria-label="Filtrar as histórias">
-            <Drawer
-              title="Todas"
-              open={!filtered}
-              onOpen={() => {
-                setGenre('');
-                setCollection(undefined);
-              }}
-            />
+            <Drawer title="Todas" open={!collection} onOpen={() => setCollection(undefined)} />
             {(Object.keys(COLLECTIONS) as Collection[]).map((key) => (
               <Drawer
                 key={key}
@@ -158,7 +148,6 @@ export function Home() {
                 onOpen={() => setCollection(key)}
               />
             ))}
-            <GenreSearch value={genre} onChange={setGenre} />
           </div>
         )}
 
@@ -168,8 +157,8 @@ export function Home() {
         )}
         {feed?.length === 0 && !filtering && (
           <p className="home-quiet">
-            {filtered
-              ? ['Nenhuma história', genre && 'de ' + genre.toLowerCase(), collection && 'em “' + COLLECTIONS[collection].title + '”', 'por enquanto.'].filter(Boolean).join(' ')
+            {collection
+              ? `Nenhuma história em “${COLLECTIONS[collection].title}” por enquanto.`
               : 'Ninguém publicou ainda. Que tal ser a primeira história? No menu da história, use “Publicar”.'}
           </p>
         )}

@@ -36,11 +36,3 @@ const BY_PLAIN = new Map<string, Genre>(GENRES.map((g) => [plain(g), g]));
  * "Ficcao cientifica" still find theirs.
  */
 export const toGenre = (text: string): Genre | '' => BY_PLAIN.get(plain(text)) ?? '';
-
-/** The genres whose name has the text in it, ignoring accents and case; starting with it comes first. */
-export function searchGenres(text: string): Genre[] {
-  const q = plain(text);
-  if (!q) return [...GENRES];
-  const found = GENRES.filter((g) => plain(g).includes(q));
-  return [...found.filter((g) => plain(g).startsWith(q)), ...found.filter((g) => !plain(g).startsWith(q))];
-}
