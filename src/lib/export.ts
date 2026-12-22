@@ -3,9 +3,10 @@ import type { PDFFont, PDFPage } from 'pdf-lib';
 import type { Chapter, Story } from '../db';
 import { contentExtensions } from '../editor/extensions';
 import { layoutPages, measureSheet, refGeometry } from '../editor/layout';
-import { BOOK } from './book';
+import { BANNER_H, BOOK } from './book';
+import { BOOK_FONTS, loadBookFont, openingLabel, sheetLook, type BookFont, type SheetLook } from './bookLook';
 import { faceKey, fontBytes, hasExtension, type Family } from './fonts';
-import { chapterLabel, fileSafe } from './text';
+import { fileSafe } from './text';
 
 /**
  * Exports a whole story as a PDF in the book format (see book.ts).
@@ -22,8 +23,6 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const heading = (c: Chapter) => ({ label: chapterLabel(c.order), title: c.title.trim() });
-
 type Color = [number, number, number];
 type Piece = { page: number; x: number; baseline: number; size: number; width?: number; text: string; face: string; color: Color; underline: boolean; strike: boolean };
 type Rule = { page: number; x: number; y1: number; y2: number; width: number; color: Color };
@@ -37,18 +36,21 @@ function parseColor(css: string): Color {
 function familyOf(cs: CSSStyleDeclaration): Family {
   if (cs.fontFamily.includes('Newsreader')) return 'display';
   if (cs.fontFamily.includes('Instrument')) return 'sans';
+  for (const [key, { family }] of Object.entries(BOOK_FONTS)) if (key !== 'literata' && cs.fontFamily.includes(family)) return key as Exclude<BookFont, 'literata'>;
   return 'text';
 }
 
 /** Lays out one chapter off screen and turns it into positioned words, in points. */
-async function layoutChapter(chapter: Chapter): Promise<ChapterLayout> {
-  const g = refGeometry();
+async function layoutChapter(chapter: Chapter, look: SheetLook): Promise<ChapterLayout> {
+  // Fonts first: nothing else may use the measuring sheet between mounting and measuring.
+  await loadBookFont(look.font);
+  const g = refGeometry(look.banner);
   const u = g.u;
-  const { sheet, heading: head, body } = measureSheet(g);
-  const { label, title } = heading(chapter);
+  const { sheet, heading: head, body } = measureSheet(g, look);
+  const title = chapter.title.trim();
   const eyebrow = document.createElement('p');
   eyebrow.className = 'sheet-eyebrow';
-  eyebrow.textContent = label;
+  eyebrow.textContent = openingLabel(chapter.order, look.title);
   head.append(eyebrow);
   if (title) {
     const t = document.createElement('p');
@@ -57,8 +59,6 @@ async function layoutChapter(chapter: Chapter): Promise<ChapterLayout> {
     head.append(t);
   }
 
-  // Fonts first: nothing else may use the measuring sheet between mounting and measuring.
-  await document.fonts.ready;
   const editor = new Editor({
     element: body,
     extensions: contentExtensions(),
@@ -80,12 +80,12 @@ async function layoutChapter(chapter: Chapter): Promise<ChapterLayout> {
       return { page, y: BOOK.marginTop + (top - origin - starts[page]) / u };
     };
 
-    // Distance from the top of a text box to its baseline, per font.
-    const baselines = new Map<string, number>();
-    const baselineOf = (cs: CSSStyleDeclaration) => {
+    // Distance from the top of a text box to its baseline, and the box's height, per font.
+    const boxes = new Map<string, { base: number; height: number }>();
+    const boxOf = (cs: CSSStyleDeclaration) => {
       const k = `${cs.fontFamily}|${cs.fontWeight}|${cs.fontStyle}|${cs.fontSize}`;
-      let off = baselines.get(k);
-      if (off === undefined) {
+      let box = boxes.get(k);
+      if (!box) {
         const probe = document.createElement('span');
         probe.style.cssText = `font-family:${cs.fontFamily};font-weight:${cs.fontWeight};font-style:${cs.fontStyle};font-size:${cs.fontSize};font-optical-sizing:none;line-height:normal;white-space:nowrap`;
         probe.textContent = 'Hg';
@@ -95,11 +95,12 @@ async function layoutChapter(chapter: Chapter): Promise<ChapterLayout> {
         sheet.append(probe);
         const r = document.createRange();
         r.selectNodeContents(probe.firstChild!);
-        off = mark.getBoundingClientRect().top - r.getBoundingClientRect().top;
+        const text = r.getBoundingClientRect();
+        box = { base: mark.getBoundingClientRect().top - text.top, height: text.height };
         probe.remove();
-        baselines.set(k, off);
+        boxes.set(k, box);
       }
-      return off;
+      return box;
     };
 
     const pieces: Piece[] = [];
@@ -112,7 +113,7 @@ async function layoutChapter(chapter: Chapter): Promise<ChapterLayout> {
       const cs = getComputedStyle(el);
       const face = faceKey(familyOf(cs), parseInt(cs.fontWeight, 10) || 400, cs.fontStyle !== 'normal');
       const size = parseFloat(cs.fontSize) / u;
-      const base = baselineOf(cs) / u;
+      const base = boxOf(cs).base / u;
       const color = parseColor(cs.color);
       const underline = !!el.closest('u');
       const strike = !!el.closest('s, del, strike');
@@ -157,8 +158,9 @@ async function layoutChapter(chapter: Chapter): Promise<ChapterLayout> {
       const cs = getComputedStyle(first ?? li);
       const { page, y } = place(r.top, r.top + parseFloat(cs.lineHeight));
       const size = parseFloat(cs.fontSize) / u;
-      const leading = (parseFloat(cs.lineHeight) - parseFloat(cs.fontSize) * 1.485) / 2;
-      pieces.push({ page, x: (r.left - left) / u - size * (marker.length * 0.55 + 0.6), baseline: y + (leading + baselineOf(cs)) / u, size, text: marker, face: faceKey(familyOf(cs), 400, false), color: parseColor(cs.color), underline: false, strike: false });
+      const box = boxOf(cs);
+      const leading = (parseFloat(cs.lineHeight) - box.height) / 2;
+      pieces.push({ page, x: (r.left - left) / u - size * (marker.length * 0.55 + 0.6), baseline: y + (leading + box.base) / u, size, text: marker, face: faceKey(familyOf(cs), 400, false), color: parseColor(cs.color), underline: false, strike: false });
     }
     for (const q of editor.view.dom.querySelectorAll('blockquote')) {
       const r = q.getBoundingClientRect();
@@ -235,23 +237,32 @@ export async function exportPdf(story: Story, chapters: Chapter[]) {
 
   const newPage = () => pdf.addPage([BOOK.pageW, BOOK.pageH]);
 
+  /** The face of the default look, or the same one in the story's font. */
+  const { font: bookFont } = sheetLook(story);
+  const face = (family: 'text' | 'display', weight: number, italic: boolean) => faceKey(bookFont === 'literata' ? family : bookFont, weight, italic);
+
   // Title page.
   const titlePage = newPage();
-  const titleFont = (await font('display-400-normal')).font;
+  const titleFace = face('display', 400, false);
+  const titleFont = (await font(titleFace)).font;
   const width = BOOK.pageW - BOOK.marginX * 2;
   const titleSize = Math.min(24, (24 * width) / titleFont.widthOfTextAtSize(story.title, 24));
   const ink: Color = [0.14, 0.13, 0.12];
-  await draw(titlePage, story.title, (BOOK.pageW - titleFont.widthOfTextAtSize(story.title, titleSize)) / 2, BOOK.pageH * 0.4, titleSize, 'display-400-normal', ink);
+  await draw(titlePage, story.title, (BOOK.pageW - titleFont.widthOfTextAtSize(story.title, titleSize)) / 2, BOOK.pageH * 0.4, titleSize, titleFace, ink);
   if (story.genre) {
-    const genreFont = (await font('text-400-italic')).font;
-    await draw(titlePage, story.genre, (BOOK.pageW - genreFont.widthOfTextAtSize(story.genre, 10)) / 2, BOOK.pageH * 0.4 + 26, 10, 'text-400-italic', [0.42, 0.4, 0.35]);
+    const genreFace = face('text', 400, true);
+    const genreFont = (await font(genreFace)).font;
+    await draw(titlePage, story.genre, (BOOK.pageW - genreFont.widthOfTextAtSize(story.genre, 10)) / 2, BOOK.pageH * 0.4 + 26, 10, genreFace, [0.42, 0.4, 0.35]);
   }
 
-  const folioFont = (await font('display-400-normal')).font;
+  const look = sheetLook(story);
+  const folioFont = (await font(face('display', 400, false))).font;
   let folio = 1;
   for (const chapter of chapters) {
-    const layout = await layoutChapter(chapter);
+    const banner = chapter.bannerImage && (await pdf.embedJpg(await chapter.bannerImage.arrayBuffer()));
+    const layout = await layoutChapter(chapter, { ...look, banner: !!banner });
     const pages = Array.from({ length: layout.pages }, newPage);
+    if (banner) pages[0].drawImage(banner, { x: 0, y: BOOK.pageH - BANNER_H, width: BOOK.pageW, height: BANNER_H });
     for (const p of layout.pieces) {
       const page = pages[p.page];
       const end = await draw(page, p.text, p.x, p.baseline, p.size, p.face, p.color, p.width);

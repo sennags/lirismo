@@ -1,9 +1,9 @@
 import Dexie, { type Table } from 'dexie';
 import type { Session } from '@supabase/supabase-js';
-import { db, purgeTrash, type Story } from '../db';
+import { db, purgeTrash, type Chapter, type Story } from '../db';
 import { ask, tell } from '../components/Ask';
 import { COVER_MAX_BYTES, shrinkCover } from '../lib/image';
-import { plural } from '../lib/text';
+import { chapterName, plural } from '../lib/text';
 import { markFromSync, onLocalChanges, SYNCED_TABLES, type ChangeKey, type SyncedTable } from './middleware';
 import { supabase } from './supabase';
 import { forgetPhoto, loadHandle, profileFrom, type Profile } from './profile';
@@ -18,12 +18,14 @@ import { forgetPhoto, loadHandle, profileFrom, type Profile } from './profile';
  * - Pulling fetches rows with a rev above the last one seen and applies
  *   them, except records that still have a local change waiting to go up.
  * - Cover images go to Storage (bucket `covers`); the row keeps only the path.
+ *   Chapter images too, and the row keeps only the image's id.
  * - What the server will never take (a record over its size limit, a cover
  *   past the account's covers) is set aside, so the rest keeps going up.
  */
 
 type OutboxItem = { key: string; kind: SyncedTable; id: string; stamp: string };
 type Meta = { key: string; value: unknown };
+/** The image Storage has for a story, or for a chapter (`cap-{chapterId}`, its `hash` being the bannerId). */
 type CoverCache = { storyId: string; hash: string };
 /** A record the server refused for its size; `bytes` is how big it was then. */
 type HeldItem = { key: string; kind: SyncedTable; id: string; bytes: number };
@@ -128,17 +130,29 @@ async function blobHash(blob: Blob) {
 
 const coverPath = (storyId: string) => `${linkedUser}/${storyId}`;
 
+/** A chapter's image sits next to the covers, under this name. schema.sql counts them apart by the prefix. */
+const BANNER_PREFIX = 'cap-';
+const bannerName = (chapterId: string) => `${BANNER_PREFIX}${chapterId}`;
+const imageOwner = (name: string): ChangeKey =>
+  name.startsWith(BANNER_PREFIX) ? { kind: 'chapters', id: name.slice(BANNER_PREFIX.length) } : { kind: 'stories', id: name };
+
+/** Deletes from Storage the image of a story or chapter that no longer exists. */
+async function removeImageOf({ kind, id }: ChangeKey) {
+  if (kind === 'stories') await removeCover(id);
+  if (kind === 'chapters') await removeCover(bannerName(id));
+}
+
 async function removeCover(storyId: string) {
   if (!(await syncDb.covers.get(storyId))) return;
   await supabase!.storage.from('covers').remove([coverPath(storyId)]);
   await syncDb.covers.delete(storyId);
   // A slot opened up: the covers left out get another try.
   const left = await coversLeftOut();
-  if (left.length) await enqueue(left.map((id) => ({ kind: 'stories', id })));
+  if (left.length) await enqueue(left.map(imageOwner));
 }
 
 /**
- * Stories whose cover Storage refused (the account's 50 covers, see
+ * Stories and chapters whose image Storage refused (the account's limits, see
  * supabase/schema.sql). They go up without it and keep it on this device.
  */
 const coversLeftOut = async () => (await getMeta<string[]>('coversLeftOut')) ?? [];
@@ -184,7 +198,7 @@ let oldCoversChecked = false;
 async function queueOldCovers() {
   if (oldCoversChecked) return;
   oldCoversChecked = true;
-  const again: ChangeKey[] = (await coversLeftOut()).map((id) => ({ kind: 'stories', id }));
+  const again: ChangeKey[] = (await coversLeftOut()).map(imageOwner);
   await db.stories.each((s) => {
     if (s.coverImage && s.coverImage.size > COVER_MAX_BYTES) again.push({ kind: 'stories', id: s.id });
   });
@@ -226,6 +240,57 @@ async function storyToWire(local: Story) {
   }
   await leaveCoverOut(story.id, false);
   return { ...story, coverPath: coverPath(story.id), coverHash: hash };
+}
+
+/**
+ * The chapter as stored on the server: without the image, which goes to
+ * Storage. Its bannerId stays in the row, and other devices download the
+ * image when they see an id they do not have.
+ */
+async function chapterToWire({ bannerImage, ...chapter }: Chapter) {
+  const name = bannerName(chapter.id);
+  if (!chapter.bannerId) {
+    await leaveCoverOut(name, false);
+    await removeCover(name);
+  } else if (bannerImage && (await syncDb.covers.get(name))?.hash !== chapter.bannerId) {
+    const { error } = await supabase!.storage.from('covers').upload(coverPath(name), bannerImage, { upsert: true, contentType: bannerImage.type || undefined });
+    if (error && !refused(error)) throw error;
+    if (error) {
+      if (!(await coversLeftOut()).includes(name)) newlyLeftOut.add(name);
+      await leaveCoverOut(name, true);
+    } else {
+      await syncDb.covers.put({ storyId: name, hash: chapter.bannerId });
+      await leaveCoverOut(name, false);
+    }
+  }
+  return chapter;
+}
+
+/** Chapters that came with an image still to be downloaded. */
+const missingBanners = new Set<string>();
+let bannersChecked = false;
+
+/** Downloads those images. One that fails is tried again on the next page load. */
+async function fetchBanners() {
+  if (!bannersChecked) {
+    bannersChecked = true;
+    await db.chapters.each((c) => {
+      if (c.bannerId && !c.bannerImage) missingBanners.add(c.id);
+    });
+  }
+  const ids = [...missingBanners];
+  missingBanners.clear();
+  for (const id of ids) {
+    const wanted = (await db.chapters.get(id))?.bannerId;
+    if (!wanted) continue;
+    const { data: blob, error } = await supabase!.storage.from('covers').download(coverPath(bannerName(id)));
+    if (error || !blob) continue;
+    await db.transaction('rw', db.chapters, async (tx) => {
+      markFromSync(tx.idbtrans);
+      const chapter = await db.chapters.get(id);
+      if (chapter?.bannerId === wanted && !chapter.bannerImage) await db.chapters.update(id, { bannerImage: blob });
+    });
+  }
 }
 
 /* ---------- Push ---------- */
@@ -277,8 +342,10 @@ async function push() {
     for (const item of items) {
       const record = await db.table(item.kind).get(item.id);
       let data: Record<string, unknown> | null = null;
-      if (record) data = item.kind === 'stories' ? await storyToWire(record) : record;
-      else if (item.kind === 'stories') await removeCover(item.id);
+      if (!record) await removeImageOf(item);
+      else if (item.kind === 'stories') data = await storyToWire(record);
+      else if (item.kind === 'chapters') data = await chapterToWire(record);
+      else data = record;
       rows.push({ user_id: linkedUser, kind: item.kind, id: item.id, data, deleted: !record });
       bytes += data ? wireSize(data) : 0;
       if (bytes > MAX_BATCH_BYTES) break;
@@ -308,7 +375,7 @@ async function pushDeletions() {
   }
   for (let i = 0; i < gone.length; i += 100) {
     const batch = gone.slice(i, i + 100);
-    for (const item of batch) if (item.kind === 'stories') await removeCover(item.id);
+    for (const item of batch) await removeImageOf(item);
     const rows = batch.map((item): WireRow => ({ user_id: linkedUser, kind: item.kind, id: item.id, data: null, deleted: true }));
     const { error } = await upsert(rows);
     if (error && !isQuotaError(error)) throw error;
@@ -342,7 +409,7 @@ function stable(value: unknown): string {
 }
 
 function withoutCover(record: Record<string, unknown>) {
-  const { coverImage: _i, coverPath: _p, coverHash: _h, coverOnlyHere: _o, ...rest } = record;
+  const { coverImage: _i, coverPath: _p, coverHash: _h, coverOnlyHere: _o, bannerImage: _b, ...rest } = record;
   return rest;
 }
 
@@ -378,6 +445,15 @@ async function applyRemote(rows: Row[]) {
     if (r.kind === 'stories' && r.data && !r.deleted) covers.set(r.id, await remoteCover(r.id, r.data));
   }
 
+  // Storage has the image of every chapter that comes with one, unless it was refused from here.
+  const leftOut = await coversLeftOut();
+  for (const r of incoming) {
+    if (r.kind !== 'chapters' || leftOut.includes(bannerName(r.id))) continue;
+    const id = r.deleted ? undefined : r.data?.bannerId;
+    if (typeof id === 'string') await syncDb.covers.put({ storyId: bannerName(r.id), hash: id });
+    else await syncDb.covers.delete(bannerName(r.id));
+  }
+
   const changedChapters: string[] = [];
   await db.transaction('rw', SYNCED_TABLES.map((t) => db.table(t)), async (tx) => {
     markFromSync(tx.idbtrans);
@@ -394,6 +470,10 @@ async function applyRemote(rows: Row[]) {
       const record = withoutCover(r.data);
       const cover = covers.get(r.id)?.blob;
       if (r.kind === 'stories' && cover) record.coverImage = cover;
+      if (r.kind === 'chapters' && record.bannerId) {
+        if (local?.bannerImage && local.bannerId === record.bannerId) record.bannerImage = local.bannerImage;
+        else missingBanners.add(r.id);
+      }
       await table.put(record);
       if (r.kind === 'chapters') changedChapters.push(r.id);
     }
@@ -458,7 +538,7 @@ async function pullAll() {
       if (kind === 'stories') goneStories.push(...gone);
     }
   });
-  await syncDb.covers.bulkDelete(goneStories);
+  await syncDb.covers.bulkDelete([...goneStories, ...goneChapters.map(bannerName)]);
   if (goneChapters.length) window.dispatchEvent(new CustomEvent('lirismo:remote', { detail: { chapters: goneChapters } }));
 }
 
@@ -515,12 +595,16 @@ async function describeHeld({ kind, id }: HeldItem) {
 /** Tells, once per record or cover, what stays only on this device. */
 async function warnLeftOut() {
   const held = (await syncDb.held.bulkGet([...newlyHeld])).filter((h): h is HeldItem => !!h);
-  const covers = await db.stories.bulkGet([...newlyLeftOut]);
+  const images = [...newlyLeftOut].map(imageOwner);
+  const idsOf = (kind: SyncedTable) => images.filter((i) => i.kind === kind).map((i) => i.id);
+  const covers = await db.stories.bulkGet(idsOf('stories'));
+  const banners = await db.chapters.bulkGet(idsOf('chapters'));
   newlyHeld.clear();
   newlyLeftOut.clear();
   const names = (await Promise.all(held.map(describeHeld))).filter((n): n is string => !!n);
   const titles = covers.filter((s): s is Story => !!s).map((s) => quoted(s.title));
-  if (!names.length && !titles.length) return;
+  const chapters = banners.filter((c): c is Chapter => !!c).map((c) => `“${chapterName(c.order, c.title)}”`);
+  if (!names.length && !titles.length && !chapters.length) return;
   tell({
     title: 'Algo ficou só neste aparelho',
     message: (
@@ -536,6 +620,12 @@ async function warnLeftOut() {
           <p>
             {titles.length === 1 ? `A capa de ${titles[0]} ficou` : `As capas de ${titles.join(', ')} ficaram`} só neste aparelho: a conta guarda até 50 imagens
             na nuvem, contando a foto e a capa do perfil. Tirar a capa de outra história abre espaço, e então ela sobe sozinha.
+          </p>
+        )}
+        {chapters.length > 0 && (
+          <p>
+            {chapters.length === 1 ? `A imagem do capítulo ${chapters[0]} ficou` : `As imagens dos capítulos ${chapters.join(', ')} ficaram`} só neste
+            aparelho: a conta guarda até 100 imagens de capítulo na nuvem. Tirar a imagem de outro capítulo abre espaço, e então ela sobe sozinha.
           </p>
         )}
       </>
@@ -567,6 +657,7 @@ async function syncOnce(force: boolean) {
     else await pull();
     await setMeta('pulledAt', Date.now());
     await queueOldCovers();
+    await fetchBanners();
     setState({ status: fullAt ? 'full' : 'synced', lastSync: Date.now(), ...(await countPending()) });
     if (fullAt) warnFull();
     await warnLeftOut();

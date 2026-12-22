@@ -11,6 +11,23 @@
 @import '@fontsource/newsreader/400-italic.css';
 @import '@fontsource/newsreader/500.css';
 @import '@fontsource/newsreader/500-italic.css';
+/* The other book fonts (src/lib/bookLook.ts): a browser only downloads the ones in use. */
+@import '@fontsource/eb-garamond/400.css';
+@import '@fontsource/eb-garamond/400-italic.css';
+@import '@fontsource/eb-garamond/700.css';
+@import '@fontsource/eb-garamond/700-italic.css';
+@import '@fontsource/lora/400.css';
+@import '@fontsource/lora/400-italic.css';
+@import '@fontsource/lora/700.css';
+@import '@fontsource/lora/700-italic.css';
+@import '@fontsource/atkinson-hyperlegible/400.css';
+@import '@fontsource/atkinson-hyperlegible/400-italic.css';
+@import '@fontsource/atkinson-hyperlegible/700.css';
+@import '@fontsource/atkinson-hyperlegible/700-italic.css';
+@import '@fontsource/courier-prime/400.css';
+@import '@fontsource/courier-prime/400-italic.css';
+@import '@fontsource/courier-prime/700.css';
+@import '@fontsource/courier-prime/700-italic.css';
 @import '@fontsource/instrument-sans/400.css';
 @import '@fontsource/instrument-sans/500.css';
 @import '@fontsource/instrument-sans/600.css';

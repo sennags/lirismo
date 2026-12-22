@@ -22,8 +22,42 @@ import displayMediumItalicExt from '@fontsource/newsreader/files/newsreader-lati
 import sansRegular from '@fontsource/instrument-sans/files/instrument-sans-latin-400-normal.woff?url';
 import sansMedium from '@fontsource/instrument-sans/files/instrument-sans-latin-500-normal.woff?url';
 import sansSemibold from '@fontsource/instrument-sans/files/instrument-sans-latin-600-normal.woff?url';
+import garamond400 from '@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff?url';
+import garamond400Ext from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-400-normal.woff?url';
+import garamond400i from '@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff?url';
+import garamond400iExt from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-400-italic.woff?url';
+import garamond700 from '@fontsource/eb-garamond/files/eb-garamond-latin-700-normal.woff?url';
+import garamond700Ext from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-700-normal.woff?url';
+import garamond700i from '@fontsource/eb-garamond/files/eb-garamond-latin-700-italic.woff?url';
+import garamond700iExt from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-700-italic.woff?url';
+import lora400 from '@fontsource/lora/files/lora-latin-400-normal.woff?url';
+import lora400Ext from '@fontsource/lora/files/lora-latin-ext-400-normal.woff?url';
+import lora400i from '@fontsource/lora/files/lora-latin-400-italic.woff?url';
+import lora400iExt from '@fontsource/lora/files/lora-latin-ext-400-italic.woff?url';
+import lora700 from '@fontsource/lora/files/lora-latin-700-normal.woff?url';
+import lora700Ext from '@fontsource/lora/files/lora-latin-ext-700-normal.woff?url';
+import lora700i from '@fontsource/lora/files/lora-latin-700-italic.woff?url';
+import lora700iExt from '@fontsource/lora/files/lora-latin-ext-700-italic.woff?url';
+import atkinson400 from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff?url';
+import atkinson400Ext from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-ext-400-normal.woff?url';
+import atkinson400i from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-italic.woff?url';
+import atkinson400iExt from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-ext-400-italic.woff?url';
+import atkinson700 from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff?url';
+import atkinson700Ext from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-ext-700-normal.woff?url';
+import atkinson700i from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-italic.woff?url';
+import atkinson700iExt from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-ext-700-italic.woff?url';
+import courier400 from '@fontsource/courier-prime/files/courier-prime-latin-400-normal.woff?url';
+import courier400Ext from '@fontsource/courier-prime/files/courier-prime-latin-ext-400-normal.woff?url';
+import courier400i from '@fontsource/courier-prime/files/courier-prime-latin-400-italic.woff?url';
+import courier400iExt from '@fontsource/courier-prime/files/courier-prime-latin-ext-400-italic.woff?url';
+import courier700 from '@fontsource/courier-prime/files/courier-prime-latin-700-normal.woff?url';
+import courier700Ext from '@fontsource/courier-prime/files/courier-prime-latin-ext-700-normal.woff?url';
+import courier700i from '@fontsource/courier-prime/files/courier-prime-latin-700-italic.woff?url';
+import courier700iExt from '@fontsource/courier-prime/files/courier-prime-latin-ext-700-italic.woff?url';
+import type { BookFont } from './bookLook';
 
-export type Family = 'text' | 'display' | 'sans';
+/** `text` and `display` are the two faces of the default look; the other book fonts set text and titles alike. */
+export type Family = 'text' | 'display' | 'sans' | Exclude<BookFont, 'literata'>;
 
 const FILES: Record<string, [string, string?]> = {
   'text-400-normal': [textRegular, textRegularExt],
@@ -37,9 +71,25 @@ const FILES: Record<string, [string, string?]> = {
   'sans-400-normal': [sansRegular],
   'sans-500-normal': [sansMedium],
   'sans-600-normal': [sansSemibold],
+  'garamond-400-normal': [garamond400, garamond400Ext],
+  'garamond-400-italic': [garamond400i, garamond400iExt],
+  'garamond-700-normal': [garamond700, garamond700Ext],
+  'garamond-700-italic': [garamond700i, garamond700iExt],
+  'lora-400-normal': [lora400, lora400Ext],
+  'lora-400-italic': [lora400i, lora400iExt],
+  'lora-700-normal': [lora700, lora700Ext],
+  'lora-700-italic': [lora700i, lora700iExt],
+  'atkinson-400-normal': [atkinson400, atkinson400Ext],
+  'atkinson-400-italic': [atkinson400i, atkinson400iExt],
+  'atkinson-700-normal': [atkinson700, atkinson700Ext],
+  'atkinson-700-italic': [atkinson700i, atkinson700iExt],
+  'courier-400-normal': [courier400, courier400Ext],
+  'courier-400-italic': [courier400i, courier400iExt],
+  'courier-700-normal': [courier700, courier700Ext],
+  'courier-700-italic': [courier700i, courier700iExt],
 };
 
-const WEIGHTS: Record<Family, number[]> = { text: [400, 700], display: [400, 500], sans: [400, 500, 600] };
+const WEIGHTS: Record<Family, number[]> = { text: [400, 700], display: [400, 500], sans: [400, 500, 600], garamond: [400, 700], lora: [400, 700], atkinson: [400, 700], courier: [400, 700] };
 
 /** The closest face we ship for a family, weight and style. */
 export function faceKey(family: Family, weight: number, italic: boolean) {

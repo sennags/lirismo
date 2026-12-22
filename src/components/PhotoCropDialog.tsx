@@ -1,25 +1,30 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
+import { BANNER_HEIGHT, BANNER_WIDTH } from '../lib/image';
 import { IMAGE_ASPECT, type Crop, type ImageKind } from '../sync/profile';
+
+type CropKind = ImageKind | 'chapter';
+const ASPECT: Record<CropKind, number> = { ...IMAGE_ASPECT, chapter: BANNER_WIDTH / BANNER_HEIGHT };
 
 const MAX_ZOOM = 4;
 
-/** The frame the author fits the image in, in CSS pixels: a circle for the photo, a wide strip for the cover. */
-function frameSize(kind: ImageKind) {
+/** The frame the author fits the image in, in CSS pixels: a circle for the photo, a wide strip for the others. */
+function frameSize(kind: CropKind) {
   const width = kind === 'photo' ? 280 : Math.min(480, window.innerWidth - 80);
-  return { VW: width, VH: Math.round(width / IMAGE_ASPECT[kind]) };
+  return { VW: width, VH: Math.round(width / ASPECT[kind]) };
 }
 
-const TEXT: Record<ImageKind, { title: string; done: string; area: string }> = {
+const TEXT: Record<CropKind, { title: string; done: string; area: string }> = {
   photo: { title: 'Ajustar a foto', done: 'Usar esta foto', area: 'Área da foto' },
   banner: { title: 'Ajustar a capa', done: 'Usar esta capa', area: 'Área da capa' },
+  chapter: { title: 'Ajustar a imagem', done: 'Usar esta imagem', area: 'Área da imagem' },
 };
 
 type Props = {
   file: File;
-  /** Photo (round, square) or the card's cover (wide). */
-  kind?: ImageKind;
+  /** Photo (round, square), the card's cover or a chapter's image (wide). */
+  kind?: CropKind;
   onCancel: () => void;
   onDone: (crop: Crop) => void;
 };

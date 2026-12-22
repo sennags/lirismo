@@ -151,6 +151,8 @@ on conflict (id) do nothing;
 update storage.buckets set file_size_limit = 1048576 where id = 'covers';
 
 -- No máximo 50 capas por conta (trocar uma capa que já existe passa sempre).
+-- As imagens de capítulo ({user_id}/cap-{chapterId}, uns 30 KB cada) contam à
+-- parte, até 100, para não tomarem o lugar das capas das histórias.
 -- Fica num schema que a API não publica; a regra de "enviar" não pode contar
 -- storage.objects direto, porque daria recursão infinita nas regras da tabela.
 create schema if not exists private;
@@ -160,7 +162,9 @@ create or replace function private.cover_allowed(object_name text) returns boole
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from storage.objects where bucket_id = 'covers' and name = object_name)
       or (select count(*) from storage.objects
-          where bucket_id = 'covers' and (storage.foldername(name))[1] = (select auth.uid())::text) < 50;
+          where bucket_id = 'covers' and (storage.foldername(name))[1] = (select auth.uid())::text
+            and starts_with(name, (select auth.uid())::text || '/cap-') = starts_with(object_name, (select auth.uid())::text || '/cap-'))
+         < case when starts_with(object_name, (select auth.uid())::text || '/cap-') then 100 else 50 end;
 $$;
 revoke all on function private.cover_allowed(text) from public, anon;
 grant execute on function private.cover_allowed(text) to authenticated;

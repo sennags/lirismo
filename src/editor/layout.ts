@@ -1,5 +1,6 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { BOOK, HEADING_H, MARGIN_BOTTOM, MIN_SCALE, REF_SCALE, TEXT_H } from '../lib/book';
+import { BANNER_H, BOOK, HEADING_H, MARGIN_BOTTOM, MIN_SCALE, REF_SCALE, TEXT_H } from '../lib/book';
+import { applyLook, lookOf, type SheetLook } from '../lib/bookLook';
 
 /**
  * Page layout shared by the editor and the PDF export.
@@ -21,12 +22,15 @@ export type Geometry = {
   padBottom: number;
   /** Height available for text on a page. */
   avail: number;
+  /** Space for the label and title, below the image when there is one. */
   headingH: number;
+  /** Height of the chapter's image, from the top of the sheet; 0 without one. */
+  bannerH: number;
 };
 
 const COMPACT_U = 16 / BOOK.fontSize;
 
-export function sheetGeometry(width: number): Geometry {
+export function sheetGeometry(width: number, banner: boolean): Geometry {
   const u = width / BOOK.pageW;
   if (u >= MIN_SCALE) {
     return {
@@ -37,17 +41,18 @@ export function sheetGeometry(width: number): Geometry {
       padTop: BOOK.marginTop * u,
       padBottom: MARGIN_BOTTOM * u,
       avail: TEXT_H * u,
-      headingH: HEADING_H * u,
+      headingH: (banner ? BOOK.bannerHeadingLines * BOOK.lineHeight : HEADING_H) * u,
+      bannerH: banner ? BANNER_H * u : 0,
     };
   }
   const lh = BOOK.lineHeight * COMPACT_U;
   const padTop = 40;
   const padBottom = 52;
   const lines = Math.max(12, Math.floor((width * (BOOK.pageH / BOOK.pageW) - padTop - padBottom) / lh));
-  return { u: COMPACT_U, compact: true, width, padX: 20, padTop, padBottom, avail: lines * lh, headingH: 7 * lh };
+  return { u: COMPACT_U, compact: true, width, padX: 20, padTop, padBottom, avail: lines * lh, headingH: (banner ? 6 : 7) * lh, bannerH: banner ? width * (BANNER_H / BOOK.pageW) : 0 };
 }
 
-export const refGeometry = () => sheetGeometry(BOOK.pageW * REF_SCALE);
+export const refGeometry = (banner: boolean) => sheetGeometry(BOOK.pageW * REF_SCALE, banner);
 
 export function applyGeometry(el: HTMLElement, g: Geometry) {
   el.style.setProperty('--u', `${g.u}px`);
@@ -55,6 +60,9 @@ export function applyGeometry(el: HTMLElement, g: Geometry) {
   el.style.setProperty('--pad-top', `${g.padTop}px`);
   el.style.setProperty('--pad-bottom', `${g.padBottom}px`);
   el.style.setProperty('--heading-h', `${g.headingH}px`);
+  el.style.setProperty('--banner-h', `${g.bannerH}px`);
+  // The part of the image below the top margin, where the text area begins.
+  el.style.setProperty('--banner-in', `${Math.max(0, g.bannerH - g.padTop)}px`);
   el.classList.toggle('is-compact', g.compact);
 }
 
@@ -198,7 +206,7 @@ export function layoutPages(origin: number, prose: HTMLElement, doc: PMNode | nu
 let host: HTMLElement | null = null;
 
 /** An invisible sheet used to lay out text away from the screen. */
-export function measureSheet(g: Geometry) {
+export function measureSheet(g: Geometry, look: SheetLook) {
   if (!host) {
     host = document.createElement('div');
     host.className = 'sheet sheet-measure';
@@ -208,6 +216,7 @@ export function measureSheet(g: Geometry) {
   }
   host.style.width = `${g.width}px`;
   applyGeometry(host, g);
+  applyLook(host, look);
   const heading = host.firstElementChild as HTMLElement;
   const body = host.lastElementChild as HTMLElement;
   heading.replaceChildren();
@@ -216,11 +225,11 @@ export function measureSheet(g: Geometry) {
 }
 
 /** Lays out a copy of the editor's DOM (without page widgets) at the given geometry. */
-export function layoutCopy(dom: HTMLElement, doc: PMNode, g: Geometry): Layout | null {
+export function layoutCopy(dom: HTMLElement, doc: PMNode, g: Geometry, look: SheetLook): Layout | null {
   const copy = dom.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('.page-gap, .page-end').forEach((w) => w.remove());
   copy.removeAttribute('contenteditable');
-  const { heading, body } = measureSheet(g);
+  const { heading, body } = measureSheet(g, look);
   body.append(copy);
   const layout = layoutPages(heading.getBoundingClientRect().top, copy, doc, g);
   body.replaceChildren();
@@ -228,4 +237,9 @@ export function layoutCopy(dom: HTMLElement, doc: PMNode, g: Geometry): Layout |
 }
 
 /** The chapter's page count in the book format, whatever the screen size. */
-export const bookPages = (dom: HTMLElement, doc: PMNode) => layoutCopy(dom, doc, refGeometry())?.pages ?? 1;
+export function bookPages(dom: HTMLElement, doc: PMNode) {
+  const sheet = dom.closest<HTMLElement>('.sheet');
+  if (!sheet) return null;
+  const look = lookOf(sheet);
+  return layoutCopy(dom, doc, refGeometry(look.banner), look)?.pages ?? 1;
+}
