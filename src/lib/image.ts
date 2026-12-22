@@ -58,7 +58,7 @@ export async function fillJpeg(file: Blob, width: number, height: number, qualit
 }
 
 /*
- * Book covers. The largest on screen is 168 × 242 CSS px (.cover-lg), so
+ * Book covers. Most are shown up to 200 CSS px wide, where
  * 400 × 576 stays sharp on 2x screens, in a few dozen KB.
  */
 export const COVER_WIDTH = 400;

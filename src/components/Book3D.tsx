@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Cover } from './Cover';
 import './Book3D.css';
 
@@ -11,6 +12,8 @@ type Props = {
   backColor: string;
   /** Colored tabs sticking out of the pages: a book under revision. */
   tabs?: boolean;
+  /** Takes the place of the cover, and is no longer only a picture (the title being written on it). */
+  front?: ReactNode;
 };
 
 /**
@@ -18,9 +21,9 @@ type Props = {
  * comes from --book-w, and the turn from --book-turn. Only a picture: the
  * title has to be written next to it.
  */
-export function Book3D({ title, genre = '', coverColor, imageUrl, backColor, tabs }: Props) {
+export function Book3D({ title, genre = '', coverColor, imageUrl, backColor, tabs, front }: Props) {
   return (
-    <span className="book3d" aria-hidden="true">
+    <span className="book3d" aria-hidden={front ? undefined : true}>
       <span className="book3d-solid">
         <span className="book3d-back" style={{ background: `color-mix(in srgb, ${backColor} 60%, #14110d)` }} />
         <span className="book3d-pages" />
@@ -31,7 +34,7 @@ export function Book3D({ title, genre = '', coverColor, imageUrl, backColor, tab
             <span />
           </span>
         )}
-        <Cover story={{ title, genre, coverColor }} imageUrl={imageUrl} size="fill" />
+        {front ?? <Cover story={{ title, genre, coverColor }} imageUrl={imageUrl} />}
       </span>
     </span>
   );

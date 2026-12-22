@@ -23,19 +23,18 @@ export function useBannerUrl(chapter?: Pick<Chapter, 'bannerId' | 'bannerImage'>
 
 type CoverProps = {
   story: Pick<Story, 'title' | 'genre' | 'coverColor' | 'coverImage'>;
-  /** `fill` takes the size of the box around it (the Home). */
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'fill';
   /** An image that already has an address, in place of `coverImage`. */
   imageUrl?: string;
 };
 
-export function Cover({ story, size = 'md', imageUrl }: CoverProps) {
+/** Takes the size of the box around it. */
+export function Cover({ story, imageUrl }: CoverProps) {
   const own = useCoverUrl(story.coverImage);
   const url = imageUrl ?? own;
   const ink = coverInk(story.coverColor);
   return (
     <span
-      className={`cover cover-${size}`}
+      className="cover"
       style={{
         background: url ? `center / cover no-repeat url("${url}")` : story.coverColor,
         color: ink,

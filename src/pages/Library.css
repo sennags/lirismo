@@ -47,12 +47,6 @@
   outline-offset: -1px;
 }
 
-.library-main {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 48px clamp(16px, 5vw, 72px) 96px;
-}
-
 .library-footer {
   display: flex;
   justify-content: center;
@@ -72,46 +66,18 @@
   flex-direction: column;
   justify-content: space-between;
   flex: none;
-  border-radius: 3px 6px 6px 3px;
-  box-shadow: inset 7px 0 0 rgba(0, 0, 0, 0.16), 0 10px 20px -12px var(--shadow-tint);
-  overflow: hidden;
-}
-.cover-md {
-  width: 132px;
-  height: 190px;
-  padding: 16px 14px 14px 22px;
-}
-.cover-sm {
-  width: 96px;
-  height: 140px;
-  padding: 12px 10px 10px 16px;
-}
-.cover-lg {
-  width: 168px;
-  height: 242px;
-  padding: 20px 16px 16px 26px;
-}
-.cover-fill {
   width: 100%;
   height: 100%;
   padding: 12px 10px 10px 16px;
+  border-radius: 3px 6px 6px 3px;
+  box-shadow: inset 7px 0 0 rgba(0, 0, 0, 0.16), 0 10px 20px -12px var(--shadow-tint);
+  overflow: hidden;
 }
 .cover-title {
   font-family: var(--serif-display);
   font-size: 19px;
   line-height: 1.12;
   overflow-wrap: anywhere;
-}
-.cover-sm .cover-title {
-  font-size: 15px;
-}
-/* Too small for words: only the color or the image. */
-.cover-xs {
-  width: 48px;
-  height: 70px;
-}
-.cover-xs > * {
-  display: none;
 }
 .cover-genre {
   font-size: 10px;
@@ -128,9 +94,6 @@
   .search {
     flex: 1 1 100%;
     min-width: 0;
-  }
-  .library-main {
-    padding: 20px 16px 64px;
   }
 }
 
