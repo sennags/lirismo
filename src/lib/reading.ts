@@ -49,3 +49,10 @@ export function useReadingProgress(): Progress {
 /** Words a reader goes through in a minute, for "8 min". */
 const WORDS_PER_MINUTE = 230;
 export const minutesOf = (words: number | null) => (words ? Math.max(1, Math.round(words / WORDS_PER_MINUTE)) : 0);
+
+/** "56 min", "2 h", "1 h 56 min", with spaces that don't break the line. */
+export function duration(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const min = minutes % 60;
+  return [h > 0 && `${h}\u00a0h`, (min > 0 || !h) && `${min}\u00a0min`].filter(Boolean).join('\u00a0');
+}

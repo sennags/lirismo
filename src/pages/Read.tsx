@@ -9,7 +9,7 @@ import { TopBar } from '../components/TopBar';
 import { openingLabel, sheetLook, type BookFont, type TitleStyle } from '../lib/bookLook';
 import { EMPTY_WALL, knownColor, useVividColor } from '../lib/coverColor';
 import { chapterLabel, chapterName, plural } from '../lib/text';
-import { markRead, minutesOf, useReadingProgress } from '../lib/reading';
+import { duration, markRead, minutesOf, useReadingProgress } from '../lib/reading';
 import { setSettings, THEME_LABEL, useSettings, type Theme } from '../lib/settings';
 import {
   getPublication,
@@ -207,7 +207,7 @@ function StoryPage({ story }: { story: Loaded }) {
           </p>
           {p.synopsis && <p className="spread-synopsis">{p.synopsis}</p>}
           <p className="spread-meta">
-            {[p.genre, plural(chapters.length, 'capítulo', 'capítulos'), words > 0 && `${minutesOf(words)} min`].filter(Boolean).join(' · ')}
+            {[p.genre, plural(chapters.length, 'capítulo', 'capítulos'), words > 0 && duration(minutesOf(words))].filter(Boolean).join(' · ')}
           </p>
           {chapters.length > 0 && (
             <Link className="wall-btn" to={`/ler/${p.id}/${(next ?? chapters[0]).chapter_id}`}>
@@ -226,7 +226,7 @@ function StoryPage({ story }: { story: Loaded }) {
                   {numbered && <span className="contents-n">{c.position}</span>}
                   <span className="contents-title">{chapterName(c.position, c.title)}</span>
                   <span className="contents-dots" aria-hidden="true" />
-                  <span className="contents-note">{c.position <= progress ? 'lido' : `${minutesOf(c.word_count)} min`}</span>
+                  <span className="contents-note">{c.position <= progress ? 'lido' : duration(minutesOf(c.word_count))}</span>
                 </Link>
               </li>
             ))}
