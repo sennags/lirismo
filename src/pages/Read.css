@@ -232,7 +232,7 @@
 .spread-ribbon {
   position: absolute;
   z-index: 1;
-  top: -14px;
+  top: 0;
   left: clamp(9px, 1.6vw, 22px);
   width: 11px;
   background: linear-gradient(90deg, #b98435, #e0b365 55%, #b98435);

@@ -199,7 +199,7 @@ function StoryPage({ story }: { story: Loaded }) {
           </div>
         </div>
         <div className="spread-right" ref={page}>
-          {ribbon > 0 && <span className="spread-ribbon" style={{ height: ribbon + 20 }} aria-hidden="true" />}
+          {ribbon > 0 && <span className="spread-ribbon" style={{ height: ribbon + 6 }} aria-hidden="true" />}
           <h1 className={p.title.length > 24 ? 'is-long' : ''}>{p.title}</h1>
           <p className="spread-author">
             de {p.author_name || 'quem escreveu'}
