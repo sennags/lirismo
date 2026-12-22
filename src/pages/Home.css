@@ -105,7 +105,11 @@
   text-decoration: none;
 }
 .home-writing-line {
-  display: block;
+  /* A long synopsis is cut. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   font-family: var(--serif-text);
   font-size: 20px;
   line-height: 1.4;
