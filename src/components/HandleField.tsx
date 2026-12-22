@@ -13,7 +13,6 @@ export function useHandleForm(userId: string) {
   const [handle, setHandleText] = useState(current ?? '');
   const [check, setCheck] = useState<HandleCheck>();
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   useEffect(() => setHandleText(current ?? ''), [current]);
 
@@ -39,21 +38,22 @@ export function useHandleForm(userId: string) {
 
   const canSave = !busy && !!handle && !problem && !same && check?.state !== 'taken' && check?.state !== 'checking';
 
-  async function submit(e: FormEvent) {
+  /** True once it is saved. */
+  async function submit(e: FormEvent): Promise<boolean> {
     e.preventDefault();
-    if (!canSave) return;
+    if (!canSave) return false;
     setBusy(true);
     try {
       await saveHandle(userId, handle);
       setHandle(handle);
-      setSaved(true);
-      window.setTimeout(() => setSaved(false), 2500);
+      return true;
     } catch (err) {
       if (err instanceof HandleTaken) setCheck({ handle, state: 'taken' });
       else {
         console.warn('Salvar o @ falhou', err);
         tell({ title: 'Não deu para salvar o @', message: navigator.onLine ? 'Tente de novo daqui a pouco.' : 'Sem conexão com a internet. Tente de novo quando ela voltar.' });
       }
+      return false;
     } finally {
       setBusy(false);
     }
@@ -64,7 +64,7 @@ export function useHandleForm(userId: string) {
     (check?.state === 'checking' ? 'Conferindo…' : check?.state === 'taken' ? 'Este @ já é de outra pessoa.' : check?.state === 'free' ? 'Disponível.' : check?.state === 'error' ? 'Não deu para conferir agora.' : null);
   const bad = !!problem || check?.state === 'taken';
 
-  return { current, handle, setHandleText, status, bad, free: check?.state === 'free', busy, saved, canSave, submit };
+  return { current, handle, setHandleText, status, bad, free: check?.state === 'free', busy, canSave, submit };
 }
 
 /** The @ box with its line of status underneath. */

@@ -66,30 +66,9 @@
   box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.6);
 }
 
-.nowrap {
-  white-space: nowrap;
-}
-.caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 3px;
-  vertical-align: -0.16em;
-  background: var(--thread);
-  animation: caret 1.1s steps(1) infinite;
-}
-@keyframes caret {
-  50% {
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .wall,
   .wall-btn {
     transition: none;
-  }
-  .caret {
-    animation: none;
   }
 }

@@ -222,22 +222,6 @@
   border-top: 1px solid var(--line-soft);
 }
 
-/* Out of the way: below the everyday buttons, small, in red. */
-.account-delete {
-  align-self: flex-start;
-  min-height: 32px;
-  margin-top: 8px;
-  font-size: 13px;
-  font-weight: 500;
-}
-/* Beats .link-btn, which comes later. */
-.link-btn.account-delete {
-  color: var(--danger);
-}
-.account-delete:hover {
-  text-decoration-thickness: 2px;
-}
-
 /* Sign-in and password dialogs */
 .account-form {
   display: flex;
