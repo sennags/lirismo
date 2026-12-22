@@ -319,15 +319,89 @@ drop policy if exists "capas publicadas: ler" on storage.objects;
 create policy "capas publicadas: ler" on storage.objects for select to anon, authenticated
   using (bucket_id = 'covers' and exists (select 1 from public.publications p where p.cover_path = name));
 
--- Capítulo novo sobe a história na Home; a contagem acompanha.
+-- Todo capítulo que já foi publicado, com a data da primeira vez, mesmo
+-- depois de sair do ar. Sem isto, tirar do ar e publicar de novo levaria a
+-- história ao topo da Home como se fosse novidade. É pela história, e não pela
+-- publicação, para valer também quando a história inteira sai e volta. Só o
+-- banco lê e grava (pelos triggers abaixo). Sai daqui o capítulo ou a
+-- história que o autor apaga de vez (private.unpublish_removed).
+create table if not exists private.published_chapter_log (
+  user_id uuid not null references auth.users on delete cascade,
+  story_id text not null,
+  chapter_id text not null,
+  first_published_at timestamptz not null,
+  primary key (user_id, story_id, chapter_id)
+);
+alter table private.published_chapter_log enable row level security;
+revoke all on private.published_chapter_log from public, anon, authenticated;
+
+-- O que já estava publicado antes de o registro existir. Rodar de novo não
+-- muda nada.
+insert into private.published_chapter_log (user_id, story_id, chapter_id, first_published_at)
+  select p.user_id, p.story_id, c.chapter_id, c.published_at
+  from published_chapters c join publications p on p.id = c.publication_id
+  on conflict do nothing;
+
+-- História que volta ao ar: com as datas de antes, no lugar de antes.
+create or replace function private.publication_dates() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  first_at timestamptz;
+  last_at timestamptz;
+begin
+  select min(first_published_at), max(first_published_at) into first_at, last_at
+    from private.published_chapter_log where user_id = new.user_id and story_id = new.story_id;
+  new.created_at := coalesce(first_at, new.created_at);
+  new.last_chapter_at := coalesce(last_at, new.last_chapter_at);
+  return new;
+end;
+$$;
+revoke all on function private.publication_dates() from public, anon, authenticated;
+
+drop trigger if exists publications_dates on publications;
+create trigger publications_dates before insert on publications
+  for each row execute function private.publication_dates();
+
+-- Capítulo que volta ao ar: com a data da primeira vez.
+create or replace function private.published_chapter_date() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.published_at := coalesce((
+    select l.first_published_at from private.published_chapter_log l
+      join public.publications p on p.user_id = l.user_id and p.story_id = l.story_id
+    where p.id = new.publication_id and l.user_id = new.user_id and l.chapter_id = new.chapter_id
+  ), new.published_at);
+  return new;
+end;
+$$;
+revoke all on function private.published_chapter_date() from public, anon, authenticated;
+
+drop trigger if exists published_chapters_date on published_chapters;
+create trigger published_chapters_date before insert on published_chapters
+  for each row execute function private.published_chapter_date();
+
+-- Capítulo novo entra no registro e sobe a história na Home; a contagem
+-- acompanha. O que volta ao ar traz a data antiga, e por isso não sobe. O
+-- registro guarda os 2000 mais recentes da conta, para não crescer sem fim.
 create or replace function private.publication_count() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   pub uuid := coalesce(new.publication_id, old.publication_id);
 begin
+  if tg_op = 'INSERT' then
+    insert into private.published_chapter_log (user_id, story_id, chapter_id, first_published_at)
+      select p.user_id, p.story_id, new.chapter_id, new.published_at from public.publications p where p.id = pub
+      on conflict do nothing;
+    if found then
+      delete from private.published_chapter_log l using (
+        select story_id, chapter_id from private.published_chapter_log where user_id = new.user_id
+        order by first_published_at desc, story_id, chapter_id offset 2000
+      ) extra where l.user_id = new.user_id and l.story_id = extra.story_id and l.chapter_id = extra.chapter_id;
+    end if;
+  end if;
   update public.publications set
     chapter_count = (select count(*) from public.published_chapters where publication_id = pub),
-    last_chapter_at = case when tg_op = 'INSERT' then now() else last_chapter_at end
+    last_chapter_at = case when tg_op = 'INSERT' then greatest(last_chapter_at, new.published_at) else last_chapter_at end
   where id = pub;
   -- Sem capítulo nenhum, a história sai do ar.
   delete from public.publications where id = pub and chapter_count = 0 and tg_op = 'DELETE';
@@ -355,14 +429,19 @@ create trigger published_chapters_touch before update on published_chapters
 -- História na lixeira ou apagada, e capítulo apagado, saem do ar. Fica no
 -- banco, e não só no app, para valer quando o autor apaga em outro aparelho
 -- ou sem internet: chega aqui pela sincronização. Devolver da lixeira não
--- publica de novo.
+-- publica de novo. Apagado de vez, sai também do registro de datas; na
+-- lixeira, não: a história pode voltar.
 create or replace function private.unpublish_removed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.kind = 'stories' and (new.deleted or new.data->>'deletedAt' is not null) then
     delete from public.publications where user_id = new.user_id and story_id = new.id;
+    if new.deleted then
+      delete from private.published_chapter_log where user_id = new.user_id and story_id = new.id;
+    end if;
   elsif new.kind = 'chapters' and new.deleted then
     delete from public.published_chapters where user_id = new.user_id and chapter_id = new.id;
+    delete from private.published_chapter_log where user_id = new.user_id and chapter_id = new.id;
   end if;
   return null;
 end;
