@@ -250,6 +250,14 @@ create table if not exists publications (
   unique (user_id, story_id),
   unique (id, user_id)
 );
+-- A capa em miniatura (240 × 346, uns 9 KB), que a Home mostra sem baixar a
+-- inteira do Storage. Vai dentro da linha, como data URL. Só JPEG em base64: a
+-- Home põe este texto na página de quem lê.
+alter table publications add column if not exists cover_thumb text not null default '';
+alter table publications drop constraint if exists publications_cover_thumb;
+alter table publications add constraint publications_cover_thumb
+  check (cover_thumb = '' or (length(cover_thumb) <= 32000 and cover_thumb ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$'));
+
 -- A ordem da Home, com o id para desempatar na paginação (community_feed).
 drop index if exists publications_recent;
 create index if not exists publications_feed on publications (last_chapter_at desc, id desc) where chapter_count > 0;
@@ -282,8 +290,8 @@ alter table published_chapters enable row level security;
 -- upsert da API repete as colunas da chave no update, por isso elas entram.
 revoke all on publications, published_chapters from anon, authenticated;
 grant select on publications, published_chapters to anon, authenticated;
-grant insert (story_id, title, synopsis, genre, cover_color, cover_path, author_name),
-  update (story_id, title, synopsis, genre, cover_color, cover_path, author_name),
+grant insert (story_id, title, synopsis, genre, cover_color, cover_path, cover_thumb, author_name),
+  update (story_id, title, synopsis, genre, cover_color, cover_path, cover_thumb, author_name),
   delete on publications to authenticated;
 grant insert (publication_id, chapter_id, position, title, content, word_count, excerpt, source_updated_at),
   update (publication_id, chapter_id, position, title, content, word_count, excerpt, source_updated_at),
@@ -483,7 +491,7 @@ create function public.community_feed(
   collection text default null,
   only_id uuid default null
 ) returns table (
-  id uuid, title text, synopsis text, genre text, cover_color text, cover_path text, author_name text,
+  id uuid, title text, synopsis text, genre text, cover_color text, cover_path text, cover_thumb text, author_name text,
   chapter_count int, last_chapter_at timestamptz, created_at timestamptz, handle text,
   fresh_count int,          -- capítulos publicados nos últimos 7 dias
   latest_position int,      -- o mais novo deles
@@ -493,7 +501,7 @@ create function public.community_feed(
   last_chapter_id text      -- para "Reler o último"
 )
 language sql stable set search_path = '' as $$
-  select p.id, p.title, p.synopsis, p.genre, p.cover_color, p.cover_path, p.author_name,
+  select p.id, p.title, p.synopsis, p.genre, p.cover_color, p.cover_path, p.cover_thumb, p.author_name,
     p.chapter_count, p.last_chapter_at, p.created_at, pr.handle,
     f.fresh_count, f.latest_position, f.total_words, r.read_count,
     n.chapter_id, n.position, n.word_count, n.excerpt,
@@ -541,7 +549,7 @@ grant execute on function public.community_feed(text, timestamptz, uuid, jsonb, 
 -- aparece antes de alguma repetir (enquanto ninguém publica nem tira do ar).
 create function public.community_featured(progress jsonb default '{}'::jsonb)
 returns table (
-  id uuid, title text, synopsis text, genre text, cover_color text, cover_path text, author_name text,
+  id uuid, title text, synopsis text, genre text, cover_color text, cover_path text, cover_thumb text, author_name text,
   chapter_count int, last_chapter_at timestamptz, created_at timestamptz, handle text,
   fresh_count int, latest_position int, total_words int, read_count int,
   next_chapter_id text, next_position int, next_word_count int, next_excerpt text,

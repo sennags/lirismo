@@ -69,6 +69,33 @@ export const COVER_MAX_BYTES = 300 * 1024;
 export const shrinkCover = (file: Blob) => fillJpeg(file, COVER_WIDTH, COVER_HEIGHT, 0.82);
 
 /*
+ * The cover the Home shows, kept in the publication itself as a data URL:
+ * the big cover of the mosaic is about 240 CSS px wide. About 9 KB for a
+ * photo; the server takes up to THUMB_MAX characters (supabase/schema.sql).
+ */
+const THUMB_WIDTH = 240;
+const THUMB_HEIGHT = 346;
+const THUMB_MAX = 32000;
+
+/** The small cover as a data URL; empty when it does not fit even at the lowest quality. */
+export async function coverThumb(file: Blob): Promise<string> {
+  for (const quality of [0.65, 0.45, 0.25]) {
+    const url = await dataUrl(await fillJpeg(file, THUMB_WIDTH, THUMB_HEIGHT, quality));
+    if (url.length <= THUMB_MAX) return url;
+  }
+  return '';
+}
+
+function dataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/*
  * The image across the top of a chapter: as wide as the book's page and as
  * tall as BANNER_H (book.ts), at 2.7 px per point. About 30 KB for a photo.
  */
