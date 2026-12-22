@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isInTrash } from '../db';
 import { Book3D } from '../components/Book3D';
-import { withCaret } from '../components/Caret';
 import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
 import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
@@ -204,7 +203,7 @@ function Writing({ signedIn }: { signedIn: boolean }) {
     const where = title ? `em “${title}”` : `no ${label.toLowerCase()}`;
     return (
       <Link to={`/historia/${story.id}/capitulo/${chapter.id}`} className="home-writing">
-        <span className="home-writing-line">{withCaret(sentence || title || label)}</span>
+        <span className="home-writing-line">{sentence || title || label}</span>
         <span className="home-writing-where">
           {sentence ? `Você parou aqui, ${where}, de ${story.title}` : `Uma folha em branco espera você em ${story.title}`}
         </span>
@@ -213,7 +212,7 @@ function Writing({ signedIn }: { signedIn: boolean }) {
   }
   return (
     <Link to="/biblioteca" className="home-writing">
-      <span className="home-writing-line">{withCaret('Escreva a sua também')}</span>
+      <span className="home-writing-line">Escreva a sua também</span>
       <span className="home-writing-where">
         {story ? 'Abra a biblioteca e continue a sua história' : 'Comece uma história e publique um capítulo de cada vez'}
       </span>

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isInTrash, STATUS_LABEL, storyStatus, type Chapter, type Story, type StoryStatus } from '../db';
 import { Book3D } from '../components/Book3D';
-import { withCaret } from '../components/Caret';
 import { useCoverUrl } from '../components/Cover';
 import { Icon } from '../components/Icon';
 import { StoryDialog } from '../components/StoryDialog';
@@ -70,7 +69,7 @@ export function Library() {
 
         {!recent && (
           <section className="resume">
-            <p className="resume-line">{withCaret('Sua estante está vazia')}</p>
+            <p className="resume-line">Sua estante está vazia</p>
             <p className="resume-note">
               O Lirismo é um lugar para planejar e escrever suas histórias: capítulos, personagens, cenas e os fios que você não
               pode esquecer. Dê um título, escolha uma capa e vá direto para a primeira folha.
@@ -127,7 +126,7 @@ function Resume({ story, chapter }: { story: Story; chapter: Chapter }) {
   return (
     <section className="resume" aria-label="Continuar escrevendo">
       <p className={`resume-line ${sentence.length > 90 ? 'is-long' : ''}`}>
-        {withCaret(sentence || chapterName(chapter.order, chapter.title) || chapterLabel(chapter.order))}
+        {sentence || chapterName(chapter.order, chapter.title) || chapterLabel(chapter.order)}
       </p>
       <div className="resume-foot">
         <Link className="wall-btn" to={`/historia/${story.id}/capitulo/${chapter.id}`}>
