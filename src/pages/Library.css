@@ -1,17 +1,3 @@
-.library {
-  min-height: 100dvh;
-}
-
-.library-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 22px clamp(16px, 5vw, 72px);
-  border-bottom: 1px solid var(--line);
-}
-
 .brand {
   display: flex;
   align-items: center;
@@ -87,9 +73,6 @@
 }
 
 @media (max-width: 640px) {
-  .library-header {
-    padding: 16px;
-  }
   /* The search gets its own line; the buttons sit below it. */
   .search {
     flex: 1 1 100%;
