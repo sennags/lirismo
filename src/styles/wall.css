@@ -66,6 +66,9 @@
   box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.6);
 }
 
+.nowrap {
+  white-space: nowrap;
+}
 .caret {
   display: inline-block;
   width: 2px;

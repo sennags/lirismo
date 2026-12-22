@@ -58,8 +58,8 @@ export function GenreSearch({ value, onChange }: Props) {
   if (value) {
     return (
       <div className="genre-search">
-        <span className="genre-search-label">Gênero:</span>
         <span className="genre-tag">
+          <span className="sr-only">Gênero: </span>
           {value}
           <button type="button" className="genre-tag-clear" aria-label={`Tirar o filtro ${value}`} onClick={clear}>
             <Icon name="close" size={14} />
@@ -71,7 +71,7 @@ export function GenreSearch({ value, onChange }: Props) {
 
   return (
     <div className="genre-search">
-      <label className="search genre-search-field">
+      <label className="genre-search-field">
         <Icon name="search" size={16} />
         <span className="sr-only">Buscar gênero</span>
         <input
@@ -82,7 +82,7 @@ export function GenreSearch({ value, onChange }: Props) {
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
-          placeholder="Buscar gênero: fantasia, romance…"
+          placeholder="Buscar gênero"
           value={text}
           autoComplete="off"
           onChange={(e) => {

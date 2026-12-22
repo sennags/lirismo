@@ -23,12 +23,6 @@
   font-weight: 500;
 }
 
-.library-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
 .search {
   display: flex;
   align-items: center;
@@ -130,16 +124,10 @@
   .library-header {
     padding: 16px;
   }
-  .library-actions {
-    width: 100%;
-  }
   /* The search gets its own line; the buttons sit below it. */
   .search {
     flex: 1 1 100%;
     min-width: 0;
-  }
-  .library-actions .btn {
-    padding: 0 14px;
   }
   .library-main {
     padding: 20px 16px 64px;
@@ -155,9 +143,6 @@
   max-width: 1288px;
   margin: 0 auto;
   padding: 44px var(--side) 56px;
-}
-.nowrap {
-  white-space: nowrap;
 }
 
 /* How the last chapter ends, and the button that goes back to it */

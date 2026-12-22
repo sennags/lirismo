@@ -73,7 +73,7 @@ export function useCoverColor(fallback: string, cover: string | undefined) {
 }
 
 /** The wall without any story: the green of the logo. */
-const EMPTY_WALL = '#2F4A3F';
+export const EMPTY_WALL = '#2F4A3F';
 /** Colors already found, so coming back to a page does not look for them again. */
 const found = new Map<string, string>();
 
@@ -108,4 +108,24 @@ export function useStoryColor(story: Pick<Story, 'id' | 'coverColor' | 'coverIma
 
   if (color) last.current = color;
   return color ?? last.current;
+}
+
+/** The same for a story of the community, whose cover is already an address. */
+export function useVividColor(id: string, fallback: string, cover: string | undefined): string {
+  const [, refresh] = useState(0);
+  const key = cover && `${id}:${cover.length}:${fallback}`;
+
+  useEffect(() => {
+    if (!key || !cover || found.has(key)) return;
+    let alive = true;
+    vividColor(cover).then((c) => {
+      found.set(key, c ?? fallback);
+      if (alive) refresh((n) => n + 1);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [key, cover, fallback]);
+
+  return (key && found.get(key)) || fallback;
 }

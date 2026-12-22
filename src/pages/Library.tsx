@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isInTrash, STATUS_LABEL, storyStatus, type Chapter, type Story, type StoryStatus } from '../db';
 import { Book3D } from '../components/Book3D';
+import { withCaret } from '../components/Caret';
 import { useCoverUrl } from '../components/Cover';
 import { Icon } from '../components/Icon';
 import { StoryDialog } from '../components/StoryDialog';
@@ -116,20 +117,6 @@ export function Library() {
 
       {creating && <StoryDialog onClose={() => setCreating(false)} />}
     </div>
-  );
-}
-
-/** The text with a blinking caret stuck to its last word, so it never wraps alone. */
-function withCaret(text: string) {
-  const cut = text.lastIndexOf(' ') + 1;
-  return (
-    <>
-      {text.slice(0, cut)}
-      <span className="nowrap">
-        {text.slice(cut)}
-        <span className="caret" aria-hidden="true" />
-      </span>
-    </>
   );
 }
 
