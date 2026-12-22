@@ -1,5 +1,5 @@
 import StarterKit from '@tiptap/starter-kit';
-import TextAlign from '@tiptap/extension-text-align';
+import { SelectionAlign } from './align';
 import { PageBreak } from './pagination';
 
 export const ALIGNMENTS = ['justify', 'left', 'center', 'right'];
@@ -10,5 +10,5 @@ export const contentExtensions = () => [
   StarterKit.configure({ heading: { levels: [2, 3] }, codeBlock: false, code: false }),
   PageBreak,
   // Book text is justified; a paragraph can be set apart (an epigraph, a letter's signature).
-  TextAlign.configure({ types: ['paragraph', 'heading'], alignments: ALIGNMENTS, defaultAlignment: 'justify' }),
+  SelectionAlign.configure({ types: ['paragraph', 'heading'], alignments: ALIGNMENTS, defaultAlignment: 'justify' }),
 ];

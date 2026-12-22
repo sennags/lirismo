@@ -318,7 +318,7 @@ const ALIGN_OPTIONS: { value: Alignment; label: string; icon: 'alignJustify' | '
   { value: 'right', label: 'À direita', icon: 'alignRight' },
 ];
 
-/** Alignment of the paragraphs under the cursor or selection. */
+/** Alignment of the selected text or, with just the cursor, of its paragraph. */
 function AlignMenu({ editor, current }: { editor: Editor; current: Alignment }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
