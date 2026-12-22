@@ -9,9 +9,9 @@ export const LOGO_SHAFT = 'M18.4 15.5L22.9 10';
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="1.3 -0.4 22.8 22.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
-      <path d={LOGO_L} stroke="var(--accent)" strokeWidth={1.6} />
-      <path d={LOGO_QUILL} stroke="var(--brass)" strokeWidth={1.4} />
-      <path d={LOGO_SHAFT} stroke="var(--brass)" strokeWidth={0.6} />
+      <path d={LOGO_L} stroke="var(--logo-green)" strokeWidth={1.6} />
+      <path d={LOGO_QUILL} stroke="var(--logo-quill)" strokeWidth={1.4} />
+      <path d={LOGO_SHAFT} stroke="var(--logo-quill)" strokeWidth={0.6} />
     </svg>
   );
 }
