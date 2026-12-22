@@ -1,90 +1,168 @@
-.trash {
-  max-width: 860px;
+.trash h1 {
+  font-family: var(--serif-title);
+  font-size: clamp(40px, 5vw, 64px);
+  line-height: 1;
 }
-.trash-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 18px;
-  margin-bottom: 32px;
-}
-.trash-icon {
-  width: 56px;
-  height: 56px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--ink-3);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.trash-head h1 {
-  font-size: 36px;
-  line-height: 1.1;
-}
-.trash-head p {
-  margin: 6px 0 0;
+.trash-hush {
+  margin: 10px 0 2px;
   font-family: var(--serif-display);
   font-style: italic;
-  font-size: 20px;
-  color: var(--ink-2);
+  font-size: 21px;
+  line-height: 1.4;
 }
-.trash-head .trash-sub {
-  font-family: var(--sans);
-  font-style: normal;
-  font-size: 14px;
-  color: var(--ink-4);
+.trash-sub {
+  margin: 0;
+  color: var(--wall-ink-2);
+}
+.trash-empty {
+  margin-top: 54px;
+}
+.trash-empty p {
+  max-width: 24em;
+  margin: 0 0 24px;
+  font-family: var(--serif-text);
+  font-size: 22px;
+  line-height: 1.45;
+}
+.trash a:focus-visible,
+.trash button:focus-visible {
+  outline-color: var(--thread);
 }
 
-.trash-list {
+/* The books lie in a pile, on a floor that goes across the whole window. */
+.trash-pile {
+  position: relative;
   list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  margin: 54px 0 0;
+  padding: 0 0 4px;
 }
-.trash-item {
+.trash-pile::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -100vw;
+  width: 300vw;
+  height: 4px;
+  background: var(--board-edge);
+}
+.trash-pile li {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
-  padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
-  border-radius: 14px;
+  gap: 28px;
+  max-width: 940px;
 }
-.trash-item .cover {
-  filter: grayscale(0.55);
-  opacity: 0.85;
-}
-.trash-info {
-  flex: 1 1 200px;
+.trash-spine {
+  --faded: color-mix(in srgb, var(--from) calc(var(--life) * 100%), #45423c);
+  position: relative;
+  flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.trash-title {
-  font-family: var(--serif-display);
+  align-items: center;
+  width: min(440px, calc(100% - 400px - var(--shift)));
+  min-height: var(--thick);
+  margin-left: var(--shift);
+  padding: 6px 44px 6px 26px;
+  border-radius: 2px;
+  background: linear-gradient(rgba(255, 255, 255, 0.14), transparent 40%, rgba(0, 0, 0, 0.28)), var(--faded);
+  box-shadow: 0 6px 10px -5px rgba(0, 0, 0, 0.6);
+  color: rgba(246, 239, 227, calc(0.72 + 0.28 * var(--life)));
+  font-family: var(--serif-title);
   font-size: 22px;
-}
-.trash-left {
-  font-size: 14px;
-  color: var(--brass);
   font-weight: 500;
+  line-height: 1.15;
+  transform: rotate(var(--tilt));
+}
+@supports (color: oklch(from red l c h)) {
+  .trash-spine {
+    --faded: oklch(from var(--from) calc(0.3 + 0.12 * var(--life)) calc(min(c, 0.12) * var(--life)) h);
+  }
+}
+.trash-spine.is-long {
+  font-size: 18px;
+  line-height: 1.3;
+}
+.trash-spine > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* Two gilt lines near the foot of the spine */
+.trash-spine::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 20px;
+  width: 5px;
+  border-inline: 1.5px solid rgba(236, 197, 131, calc(0.25 + 0.45 * var(--life)));
 }
 .trash-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 0 20px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.trash-actions > span {
+  color: var(--wall-ink-2);
+}
+.trash-actions button {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.trash-actions button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.trash-actions .is-danger {
+  color: #f0b4aa;
+  font-weight: 400;
 }
 
-@media (max-width: 640px) {
-  .trash-head h1 {
-    font-size: 28px;
+@media (max-width: 860px) {
+  .trash-pile {
+    margin-top: 36px;
   }
-  .trash-actions,
-  .trash-actions .btn {
-    width: 100%;
+  .trash-pile li {
+    display: block;
+  }
+  .trash-pile li + li {
+    margin-top: 14px;
+  }
+  .trash-spine {
+    width: auto;
+    max-width: 480px;
+    margin-left: 0;
+    font-size: 19px;
+  }
+  .trash-spine.is-long {
+    font-size: 17px;
+  }
+  .trash-actions {
+    flex-wrap: wrap;
+    gap: 0 16px;
+    margin: 4px 0 8px;
+    font-size: 14px;
+  }
+  .trash-actions button {
+    min-height: 44px;
+  }
+}
+/* The days and the two buttons fit in one line of a phone. */
+@media (max-width: 480px) {
+  .trash-actions {
+    gap: 0 22px;
+  }
+  .trash-actions > span {
+    margin-right: auto;
+  }
+  .trash-where {
+    display: none;
   }
 }

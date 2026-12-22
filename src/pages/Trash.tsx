@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, deleteStory, purgeDate, restoreStory, TRASH_DAYS, type Story } from '../db';
-import { Cover } from '../components/Cover';
-import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
+import { TopBar } from '../components/TopBar';
+import { EMPTY_WALL, useStoryColor } from '../lib/coverColor';
 import './Library.css';
 import './Trash.css';
 
@@ -19,50 +19,40 @@ function timeLeft(s: Story) {
 }
 
 export function Trash() {
+  // The last one thrown away lies on top; the first to vanish is at the bottom.
   const stories = useLiveQuery(() => db.stories.where('deletedAt').above(0).reverse().sortBy('deletedAt'), []);
+  const chapters = useLiveQuery(() => db.chapters.toArray(), []);
   const [deleting, setDeleting] = useState<Story>();
 
   return (
-    <div className="library">
-      <header className="library-header">
-        <Link to="/biblioteca" className="btn btn-ghost" style={{ marginLeft: -12 }}>
-          <Icon name="back" size={16} />
-          Biblioteca
-        </Link>
-      </header>
+    <div className="wall" style={{ '--wall-from': EMPTY_WALL } as CSSProperties}>
+      <TopBar />
 
-      <main className="library-main trash">
-        <div className="trash-head">
-          <span className="trash-icon"><Icon name="trash" size={26} stroke={1.6} /></span>
-          <div>
-            <h1>Lixeira</h1>
-            <p>Para caso você mude de ideia… :(</p>
-            <p className="trash-sub">As histórias ficam aqui por {TRASH_DAYS} dias e depois são apagadas sozinhas.</p>
-          </div>
-        </div>
+      <main className="wall-main trash">
+        <h1>Lixeira</h1>
+        <p className="trash-hush">Para caso você mude de ideia… :(</p>
+        <p className="trash-sub">As histórias ficam aqui por {TRASH_DAYS} dias e depois são apagadas sozinhas.</p>
 
         {stories?.length === 0 && (
-          <p className="empty">Nenhuma história por aqui. Todas estão seguras na estante.</p>
+          <div className="trash-empty">
+            <p>Nenhuma história por aqui. Todas estão seguras na estante.</p>
+            <Link className="wall-btn" to="/biblioteca">Ver a estante</Link>
+          </div>
         )}
 
-        <ul className="trash-list">
-          {stories?.map((s) => (
-            <li key={s.id} className="trash-item">
-              <Cover story={s} size="sm" />
-              <div className="trash-info">
-                <span className="trash-title">{s.title}</span>
-                <span className="trash-left">{timeLeft(s)}</span>
-              </div>
-              <div className="trash-actions">
-                <button className="btn btn-primary" onClick={() => restoreStory(s.id)}>Devolver à estante</button>
-                <button className="btn btn-danger" onClick={() => setDeleting(s)}>
-                  <Icon name="trash" size={16} />
-                  Apagar agora
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {stories && chapters && stories.length > 0 && (
+          <ul className="trash-pile">
+            {stories.map((s, i) => (
+              <LyingBook
+                key={s.id}
+                story={s}
+                words={chapters.reduce((n, c) => (c.storyId === s.id ? n + c.wordCount : n), 0)}
+                last={i === stories.length - 1}
+                onDelete={() => setDeleting(s)}
+              />
+            ))}
+          </ul>
+        )}
       </main>
 
       {deleting && (
@@ -86,5 +76,34 @@ export function Trash() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** A story lying in the pile, its spine to the reader. It loses its color as its days run out. */
+function LyingBook({ story, words, last, onDelete }: { story: Story; words: number; last: boolean; onDelete: () => void }) {
+  const color = useStoryColor(story) ?? story.coverColor;
+  // Each book lies a little askew, always the same way; the one on the floor lies flat.
+  const seed = [...story.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7);
+  const style = {
+    '--from': color,
+    '--life': Math.min(1, Math.max(0, (purgeDate(story) - Date.now()) / (TRASH_DAYS * DAY))).toFixed(2),
+    '--thick': `${Math.round(42 + Math.min(20, words / 2500))}px`,
+    '--shift': `${(seed % 8) * 9}px`,
+    '--tilt': last ? '0deg' : `${((seed % 5) - 2) * 0.35}deg`,
+  } as CSSProperties;
+
+  return (
+    <li style={style}>
+      <span className={`trash-spine ${story.title.length > 30 ? 'is-long' : ''}`}>
+        <span title={story.title}>{story.title}</span>
+      </span>
+      <span className="trash-actions">
+        <span>{timeLeft(story)}</span>
+        <button onClick={() => restoreStory(story.id)} aria-label={`Devolver à estante: ${story.title}`}>
+          Devolver<span className="trash-where"> à estante</span>
+        </button>
+        <button className="is-danger" onClick={onDelete} aria-label={`Apagar agora: ${story.title}`}>Apagar agora</button>
+      </span>
+    </li>
   );
 }
