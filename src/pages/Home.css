@@ -93,8 +93,10 @@
   font-weight: 400;
 }
 
-/* Where the author stopped, or the invitation to start. Beside the book that leans over it. */
+/* The invitation to write. Beside the book that leans over it. */
 .home-beside {
+  /* The book's foot fits even without the invitation. */
+  min-height: 64px;
   padding-left: calc(var(--book-w) + var(--book-gap));
 }
 .home-writing {
@@ -105,11 +107,7 @@
   text-decoration: none;
 }
 .home-writing-line {
-  /* A long synopsis is cut. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
+  display: block;
   font-family: var(--serif-text);
   font-size: 20px;
   line-height: 1.4;
@@ -360,6 +358,7 @@
     padding-bottom: 36px;
   }
   .home-beside {
+    min-height: 0;
     padding-left: 0;
   }
   .home-writing {
