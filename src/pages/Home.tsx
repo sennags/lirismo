@@ -8,7 +8,7 @@ import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
 import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
 import { chapterLabel, lastSentence, plural } from '../lib/text';
-import { useReadingProgress } from '../lib/reading';
+import { minutesOf, useReadingProgress } from '../lib/reading';
 import {
   getFeatured,
   listFeed,
@@ -21,10 +21,6 @@ import {
 } from '../sync/community';
 import './Library.css';
 import './Home.css';
-
-/** Words a reader goes through in a minute, for "8 min". */
-const WORDS_PER_MINUTE = 230;
-const minutesOf = (words: number | null) => (words ? Math.max(1, Math.round(words / WORDS_PER_MINUTE)) : 0);
 
 /** What a drawer says, and what the reader finds in it. */
 const COLLECTIONS: Record<Collection, { title: string; note: string }> = {

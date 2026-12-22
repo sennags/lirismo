@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Cover } from '../components/Cover';
+import { Cover, useCoverUrl } from '../components/Cover';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { ChapterPages } from '../components/ChapterPages';
+import { TopBar } from '../components/TopBar';
 import { openingLabel, sheetLook, type BookFont, type TitleStyle } from '../lib/bookLook';
-import { chapterName, formatNumber, plural } from '../lib/text';
-import { markRead, useReadingProgress } from '../lib/reading';
+import { EMPTY_WALL, knownColor, useVividColor } from '../lib/coverColor';
+import { chapterLabel, chapterName, plural } from '../lib/text';
+import { markRead, minutesOf, useReadingProgress } from '../lib/reading';
 import {
   getPublication,
   getPublishedChapter,
@@ -44,6 +46,22 @@ export function Read() {
     };
   }, [pubId]);
 
+  const trouble = failed
+    ? 'Não deu para abrir a história agora. Confira a internet e recarregue a página.'
+    : story === null && 'Esta história não está mais publicada, ou o endereço está errado.';
+
+  if (!chapterId) {
+    if (story && !trouble) return <StoryPage key={story.publication.id} story={story} />;
+    return (
+      <Wall color={knownColor(pubId) ?? EMPTY_WALL}>
+        {trouble && (
+          <p className="reader-gone">
+            {trouble} <Link to="/">Voltar ao início</Link>
+          </p>
+        )}
+      </Wall>
+    );
+  }
   return (
     <div className="reader">
       <header className="reader-header">
@@ -51,22 +69,24 @@ export function Read() {
           <Logo size={28} />
           <span className="brand-name">Lirismo</span>
         </Link>
-        {story && chapterId && (
+        {story && (
           <Link to={`/ler/${pubId}`} className="reader-crumb">
             <Icon name="back" size={16} />
             {story.publication.title}
           </Link>
         )}
       </header>
-      {failed ? (
-        <Gone message="Não deu para abrir a história agora. Confira a internet e recarregue a página." />
-      ) : story === undefined ? null : story === null ? (
-        <Gone message="Esta história não está mais publicada, ou o endereço está errado." />
-      ) : chapterId ? (
-        <ChapterPage story={story} chapterId={chapterId} />
-      ) : (
-        <StoryPage story={story} />
-      )}
+      {trouble ? <Gone message={trouble} /> : story && <ChapterPage story={story} chapterId={chapterId} />}
+    </div>
+  );
+}
+
+/** The story's page is painted with its cover's color; the chapters are read on the desk. */
+function Wall({ color, children }: { color: string; children: ReactNode }) {
+  return (
+    <div className="wall" style={{ '--wall-from': color } as CSSProperties}>
+      <TopBar />
+      <main className="reader-wall">{children}</main>
     </div>
   );
 }
@@ -84,54 +104,88 @@ function Gone({ message }: { message: string }) {
 const reportLink = (p: Publication, chapter?: string) =>
   `mailto:contato@lirismo.com.br?subject=${encodeURIComponent(`Denúncia: ${p.title} (${p.id}${chapter ? `, capítulo ${chapter}` : ''})`)}`;
 
+/** The story as an open book: the cover on the left page; title, synopsis and contents on the right one. */
 function StoryPage({ story }: { story: Loaded }) {
   const { publication: p, chapters } = story;
-  const cover = usePublishedCover(p.cover_path);
-  const read = useReadingProgress()[p.id] ?? 0;
-  const next = chapters.find((c) => c.position > read);
+  const thumb = (p.cover_path && p.cover_thumb) || undefined;
+  // The small cover shows at once, until the whole one arrives.
+  const cover = useCoverUrl(usePublishedCover(p.cover_path)) ?? thumb;
+  const color = useVividColor(p.id, p.cover_color, thumb ?? cover);
+  const progress = useReadingProgress()[p.id] ?? 0;
+  const next = chapters.find((c) => c.position > progress);
   const words = chapters.reduce((n, c) => n + c.word_count, 0);
+  // Numbers only help when the chapters have names of their own.
+  const numbered = chapters.some((c) => c.title.trim());
+  const bookmark = progress > 0 ? next?.chapter_id : undefined;
+
+  // Coming from a card far down the Home, the book opens at its top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  // The ribbon hangs from the top of the page to the line of the next chapter.
+  const page = useRef<HTMLDivElement>(null);
+  const [ribbon, setRibbon] = useState(0);
+  useLayoutEffect(() => {
+    const sheet = page.current;
+    if (!sheet || !bookmark) return setRibbon(0);
+    const measure = () => {
+      const line = sheet.querySelector('[aria-current]');
+      if (line) setRibbon(Math.round(line.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, [bookmark]);
 
   return (
-    <main className="reader-main reader-story">
-      <div className="reader-story-head">
-        <Cover story={{ title: p.title, genre: p.genre, coverColor: p.cover_color, coverImage: cover }} size="lg" />
-        <div className="reader-story-text">
-          {p.genre && <span className="eyebrow">{p.genre}</span>}
-          <h1>{p.title}</h1>
-          <p className="reader-author">
+    <Wall color={color}>
+      <article className="spread">
+        <div className="spread-left">
+          <div className="spread-plate">
+            <Cover story={{ title: p.title, genre: p.genre, coverColor: p.cover_color }} imageUrl={cover} size="fill" />
+          </div>
+        </div>
+        <div className="spread-right" ref={page}>
+          {ribbon > 0 && <span className="spread-ribbon" style={{ height: ribbon + 20 }} aria-hidden="true" />}
+          <h1 className={p.title.length > 24 ? 'is-long' : ''}>{p.title}</h1>
+          <p className="spread-author">
             de {p.author_name || 'quem escreveu'}
-            {p.profiles?.handle && <span> · @{p.profiles.handle}</span>}
+            {p.profiles?.handle && ` · @${p.profiles.handle}`}
           </p>
-          {p.synopsis && <p className="reader-synopsis">{p.synopsis}</p>}
-          <p className="reader-meta">
-            {plural(chapters.length, 'capítulo publicado', 'capítulos publicados')} · {formatNumber(words)} palavras
+          {p.synopsis && <p className="spread-synopsis">{p.synopsis}</p>}
+          <p className="spread-meta">
+            {[p.genre, plural(chapters.length, 'capítulo', 'capítulos'), words > 0 && `${minutesOf(words)} min`].filter(Boolean).join(' · ')}
           </p>
           {chapters.length > 0 && (
-            <Link className="btn btn-primary" to={`/ler/${p.id}/${(next ?? chapters[0]).chapter_id}`}>
-              {!read ? 'Começar a ler' : next ? `Continuar do ${chapterName(next.position, '').toLowerCase()}` : 'Ler de novo'}
-              <Icon name="arrowRight" size={16} />
+            <Link className="wall-btn" to={`/ler/${p.id}/${(next ?? chapters[0]).chapter_id}`}>
+              {!progress ? 'Começar a ler' : next ? `Continuar do ${chapterLabel(next.position).toLowerCase()}` : 'Ler de novo'}
             </Link>
           )}
+          <h2 className="sr-only">Capítulos</h2>
+          <ol className="contents">
+            {chapters.map((c) => (
+              <li key={c.chapter_id}>
+                <Link
+                  to={`/ler/${p.id}/${c.chapter_id}`}
+                  className={c.position <= progress ? 'is-read' : ''}
+                  aria-current={c.chapter_id === bookmark ? 'step' : undefined}
+                >
+                  {numbered && <span className="contents-n">{c.position}</span>}
+                  <span className="contents-title">{chapterName(c.position, c.title)}</span>
+                  <span className="contents-dots" aria-hidden="true" />
+                  <span className="contents-note">{c.position <= progress ? 'lido' : `${minutesOf(c.word_count)} min`}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
         </div>
-      </div>
-
-      <h2 className="reader-toc-title">Capítulos</h2>
-      <ol className="reader-toc">
-        {chapters.map((c) => (
-          <li key={c.chapter_id}>
-            <Link to={`/ler/${p.id}/${c.chapter_id}`}>
-              <span className="reader-toc-n">{c.position}</span>
-              <span className="reader-toc-t">{chapterName(c.position, c.title)}</span>
-              {c.position <= read && <span className="reader-toc-read"><Icon name="check" size={14} /> lido</span>}
-            </Link>
-          </li>
-        ))}
-      </ol>
-
+      </article>
       <p className="reader-report">
         Algo aqui não devia estar publicado? <a href={reportLink(p)}>Denunciar</a>
       </p>
-    </main>
+    </Wall>
   );
 }
 
