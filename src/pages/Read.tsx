@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Cover } from '../components/Cover';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
-import { StoryText } from '../components/StoryText';
+import { ChapterPages } from '../components/ChapterPages';
 import { chapterName, formatNumber, plural } from '../lib/text';
 import { markRead, useReadingProgress } from '../lib/reading';
 import {
@@ -166,13 +166,7 @@ function ChapterPage({ story, chapterId }: { story: Loaded; chapterId: string })
 
   return (
     <main className="reader-main reader-chapter">
-      <article className="reader-sheet">
-        <header className="reader-chapter-head">
-          <span className="eyebrow">{p.title}</span>
-          <h1>{chapterName(chapter.position, chapter.title)}</h1>
-        </header>
-        <StoryText doc={chapter.content} />
-      </article>
+      <ChapterPages key={chapter.chapter_id} eyebrow={p.title} title={chapterName(chapter.position, chapter.title)} content={chapter.content} />
 
       <nav className="reader-nav" aria-label="Capítulos">
         {prev ? (

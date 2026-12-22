@@ -127,10 +127,23 @@
   color: inherit;
 }
 
-/* A chapter: the book's type on a sheet, without pages */
-.reader-chapter {
-  max-width: 720px;
+/* A chapter: the book's pages (ChapterEditor.css), on the same desk as the editor */
+.reader:has(.reader-chapter) {
+  background: var(--desk);
 }
+.reader-chapter {
+  /* The sheet's width plus the side padding, so the buttons line up with it. */
+  max-width: 667px;
+}
+.reader-chapter .sheet-eyebrow {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-chapter .sheet-title {
+  overflow-wrap: anywhere;
+}
+/* One long sheet, only for a text that does not fit the editor's format */
 .reader-sheet {
   background: var(--sheet-bg, var(--paper));
   color: var(--sheet-ink, var(--text-ink));
@@ -206,6 +219,13 @@
 }
 
 @media (max-width: 640px) {
+  .reader-chapter {
+    padding: 16px 6px 56px;
+  }
+  .reader-chapter .reader-nav,
+  .reader-chapter .reader-report {
+    margin-inline: 10px;
+  }
   .reader-story-text h1 {
     font-size: 32px;
   }
