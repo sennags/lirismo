@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { Cover, useCoverUrl } from '../components/Cover';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { ChapterPages } from '../components/ChapterPages';
 import { TopBar } from '../components/TopBar';
@@ -9,6 +10,7 @@ import { openingLabel, sheetLook, type BookFont, type TitleStyle } from '../lib/
 import { EMPTY_WALL, knownColor, useVividColor } from '../lib/coverColor';
 import { chapterLabel, chapterName, plural } from '../lib/text';
 import { markRead, minutesOf, useReadingProgress } from '../lib/reading';
+import { setSettings, THEME_LABEL, useSettings, type Theme } from '../lib/settings';
 import {
   getPublication,
   getPublishedChapter,
@@ -72,12 +74,61 @@ export function Read() {
         {story && (
           <Link to={`/ler/${pubId}`} className="reader-crumb">
             <Icon name="back" size={16} />
-            {story.publication.title}
+            <span>{story.publication.title}</span>
           </Link>
         )}
+        <ThemeButton />
       </header>
       {trouble ? <Gone message={trouble} /> : story && <ChapterPage story={story} chapterId={chapterId} />}
     </div>
+  );
+}
+
+const THEME_ICON: Record<Theme, IconName> = { claro: 'sun', meio: 'sunset', escuro: 'moon' };
+const THEME_CYCLE = Object.keys(THEME_ICON) as Theme[];
+
+/** Changes the theme in a circle that opens from the button; at once where the browser can't, or with reduced motion. */
+function revealTheme(theme: Theme, button: HTMLElement) {
+  const change = () => flushSync(() => setSettings({ theme }));
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
+  const box = button.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(change).ready.then(
+    () =>
+      document.documentElement.animate(
+        { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: 650, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' },
+      ),
+    () => {
+      // Skipped (another click, or a hidden tab): the theme has changed anyway.
+    },
+  );
+}
+
+/** Goes through the three themes (also in Settings → Aparência). */
+function ThemeButton() {
+  const { theme } = useSettings();
+  // The icon only moves after a click, not when the page opens.
+  const [clicked, setClicked] = useState(false);
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length];
+  const label = `Tema ${THEME_LABEL[theme].toLowerCase()}. Trocar para ${THEME_LABEL[next].toLowerCase()}`;
+  return (
+    <button
+      type="button"
+      className="icon-btn reader-theme"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        setClicked(true);
+        revealTheme(next, e.currentTarget);
+      }}
+    >
+      <span key={theme} className={clicked ? 'reader-theme-icon is-rising' : 'reader-theme-icon'}>
+        <Icon name={THEME_ICON[theme]} size={20} />
+      </span>
+    </button>
   );
 }
 
