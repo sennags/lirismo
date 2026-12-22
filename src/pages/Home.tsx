@@ -290,6 +290,8 @@ function Banner({ item }: { item: FeedItem }) {
   }, [cover, item.cover_color]);
   const tag = tagOf(item);
   const total = minutesOf(item.total_words);
+  // The author's synopsis; without one, how the next chapter begins.
+  const about = item.synopsis.trim() || item.next_excerpt;
 
   return (
     <section className="home-banner" style={{ background: `color-mix(in srgb, ${color} 42%, #14110d)` }} aria-label="Destaque do dia">
@@ -305,7 +307,7 @@ function Banner({ item }: { item: FeedItem }) {
           {item.handle ? `@${item.handle}` : item.author_name} · {plural(item.chapter_count, 'capítulo', 'capítulos')}
           {total > 0 && ` · ${total} min`}
         </span>
-        {item.next_excerpt && <p className="home-banner-excerpt">{item.next_excerpt}</p>}
+        {about && <p className="home-banner-about">{about}</p>}
         <ReadLink item={item} className="home-banner-action" />
       </div>
     </section>

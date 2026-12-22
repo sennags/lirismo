@@ -120,7 +120,7 @@
 .home-banner-title:hover {
   text-decoration: underline;
 }
-.home-banner-excerpt {
+.home-banner-about {
   font-family: var(--serif-text);
   font-size: 15px;
   line-height: 1.55;
@@ -313,7 +313,7 @@
   .home-banner-title {
     font-size: 24px;
   }
-  .home-banner-excerpt {
+  .home-banner-about {
     margin: 4px 0 8px;
   }
   .home-banner-action {
