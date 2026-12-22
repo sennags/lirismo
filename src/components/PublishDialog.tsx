@@ -5,7 +5,17 @@ import { Modal } from './Modal';
 import { Icon } from './Icon';
 import { ask, tell } from './Ask';
 import { SignInDialog, useAccount } from './AccountDialogs';
-import { getMyPublication, isPublishQuota, publishChapters, unpublishChapter, unpublishStory, type MyPublication } from '../sync/community';
+import {
+  chapterChanged,
+  detailsChanged,
+  getMyPublication,
+  isPublishQuota,
+  publishChapters,
+  savePublication,
+  unpublishChapter,
+  unpublishStory,
+  type MyPublication,
+} from '../sync/community';
 import { chapterName, plural } from '../lib/text';
 import './PublishDialog.css';
 
@@ -109,17 +119,33 @@ function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClo
     return latest.filter((c): c is Chapter => !!c);
   }
 
+  async function send(list: Chapter[]) {
+    const bare = await publishChapters(userId!, profile?.name ?? '', story, chapters, list);
+    if (!bare.length) return;
+    tell({
+      title: bare.length === 1 ? 'Publicado sem a imagem' : 'Publicados sem as imagens',
+      message: (
+        <p>
+          O texto está no ar, mas a imagem de {bare.map((c) => chapterName(c.order, c.title)).join(', ')} não foi junto. Cada conta
+          publica até 100 imagens de capítulo; se não for isso, tente “Atualizar” daqui a pouco.
+        </p>
+      ),
+    });
+  }
+
   const publish = (c: Chapter) =>
     run(c.id, async () => {
       const [latest] = await fresh([c.id]);
       if (!latest?.wordCount) {
         return tell({ title: 'Capítulo em branco', message: <p>Escreva alguma coisa em <strong>{chapterName(c.order, c.title)}</strong> antes de publicar.</p> });
       }
-      await publishChapters(userId!, profile?.name ?? '', story, chapters, [latest]);
+      await send([latest]);
     });
 
   const updateAll = (changed: Chapter[]) =>
-    run('all', async () => publishChapters(userId!, profile?.name ?? '', story, chapters, await fresh(changed.map((c) => c.id))));
+    run('all', async () => send(await fresh(changed.map((c) => c.id))));
+
+  const updateDetails = () => run('details', () => savePublication(userId!, profile?.name ?? '', story));
 
   const takeDown = (c: Chapter) =>
     run(c.id, async () => {
@@ -150,7 +176,7 @@ function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClo
       if (ok) await unpublishStory(userId!, pub!);
     });
 
-  const changed = pub ? chapters.filter((c) => (pub.chapters.get(c.id)?.source_updated_at ?? Infinity) < c.updatedAt) : [];
+  const changed = pub ? chapters.filter((c) => pub.chapters.has(c.id) && chapterChanged(pub.chapters.get(c.id)!, c)) : [];
 
   return (
     <Modal title="Publicar na comunidade" onClose={onClose} wide>
@@ -171,13 +197,22 @@ function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClo
         </div>
       )}
 
+      {pub && detailsChanged(pub, story) && (
+        <div className="publish-details">
+          <span>Os dados da história ou a aparência do livro mudaram, e os leitores ainda veem como era.</span>
+          <button className="btn btn-sm btn-outline" disabled={!!busy} onClick={updateDetails}>
+            {busy === 'details' ? 'Atualizando…' : 'Atualizar a história'}
+          </button>
+        </div>
+      )}
+
       {failed && <p className="form-error">Não deu para ver o que está publicado. Confira a internet e abra esta janela de novo.</p>}
 
       {pub !== undefined && (
         <ol className="publish-list">
           {chapters.map((c) => {
             const live = pub?.chapters.get(c.id);
-            const isChanged = !!live && live.source_updated_at < c.updatedAt;
+            const isChanged = !!live && chapterChanged(live, c);
             return (
               <li key={c.id}>
                 <span className="publish-chapter">

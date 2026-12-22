@@ -201,7 +201,10 @@ function ChapterSheet({ chapter }: { chapter: Chapter }) {
 
   // Exporting from the sidebar first saves what was just typed here.
   useEffect(() => {
-    setBeforeExport(() => flushRef.current());
+    // Only when something is pending: saving again would mark the chapter as changed.
+    setBeforeExport(async () => {
+      if (pendingSave.current) await flushRef.current();
+    });
     return () => setBeforeExport(undefined);
   }, [setBeforeExport]);
 

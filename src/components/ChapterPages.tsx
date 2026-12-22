@@ -1,17 +1,22 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { EditorContent, getSchema, useEditor, type JSONContent } from '@tiptap/react';
 import { contentExtensions } from '../editor/extensions';
 import { Pagination } from '../editor/pagination';
-import { lookAttributes, sheetLook } from '../lib/bookLook';
-import { publishableDoc } from '../sync/community';
+import { loadBookFont, lookAttributes, type SheetLook } from '../lib/bookLook';
+import { publishableDoc, usePublishedCover } from '../sync/community';
+import { useCoverUrl } from './Cover';
 import { StoryText } from './StoryText';
 import '../pages/ChapterEditor.css';
 
 type Props = {
-  /** Above the title: the story's name. */
+  /** Above the title: the story's name, or the chapter's number. */
   eyebrow: string;
   title: string;
   content: JSONContent;
+  /** The author's choices for the book. */
+  look: SheetLook;
+  /** The chapter's image, in Storage. */
+  bannerPath: string | null;
 };
 
 /**
@@ -20,7 +25,8 @@ type Props = {
  * A text the editor could not have made (the server takes any JSON) is shown
  * by StoryText instead, on one sheet as long as the text.
  */
-export function ChapterPages({ eyebrow, title, content }: Props) {
+export function ChapterPages(props: Props) {
+  const { eyebrow, title, content } = props;
   const doc = useMemo(() => {
     try {
       const clean = publishableDoc(content);
@@ -32,7 +38,7 @@ export function ChapterPages({ eyebrow, title, content }: Props) {
     }
   }, [content]);
 
-  if (doc) return <Pages eyebrow={eyebrow} title={title} content={doc} />;
+  if (doc) return <Pages {...props} content={doc} />;
   return (
     <article className="reader-sheet">
       <header className="reader-chapter-head">
@@ -44,10 +50,11 @@ export function ChapterPages({ eyebrow, title, content }: Props) {
   );
 }
 
-/** Title sizes to try, in book points: the first is the editor's, the last fits the longest title allowed. */
-const TITLE_SIZES = [22, 18, 15, 12, 10, 8];
+/** Title sizes to try: the first is the style's own, the last fits the longest title allowed. */
+const TITLE_SCALES = [1, 0.82, 0.68, 0.55, 0.45, 0.36];
 
-function Pages({ eyebrow, title, content }: Props) {
+function Pages({ eyebrow, title, content, look, bannerPath }: Props) {
+  const bannerUrl = useCoverUrl(usePublishedCover(bannerPath));
   const head = useRef<HTMLElement>(null);
   const editor = useEditor({
     extensions: [...contentExtensions(), Pagination],
@@ -61,8 +68,10 @@ function Pages({ eyebrow, title, content }: Props) {
     const el = head.current!;
     const h1 = el.querySelector('h1')!;
     const fit = () => {
-      for (const size of TITLE_SIZES) {
-        h1.style.fontSize = `calc(${size} * var(--u))`;
+      h1.style.fontSize = '';
+      const full = parseFloat(getComputedStyle(h1).fontSize);
+      for (const scale of TITLE_SCALES) {
+        h1.style.fontSize = `${full * scale}px`;
         if (el.scrollHeight <= el.clientHeight) break;
       }
     };
@@ -72,9 +81,21 @@ function Pages({ eyebrow, title, content }: Props) {
     return () => ro.disconnect();
   }, [title]);
 
+  // The pages may have been laid out before the font arrived.
+  useEffect(() => {
+    let alive = true;
+    loadBookFont(look.font).then(() => {
+      if (alive && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [look.font, editor]);
+
   return (
-    <article className="sheet" {...lookAttributes(sheetLook({}))}>
+    <article className="sheet" {...lookAttributes(look)}>
       <header className="sheet-heading" ref={head}>
+        {look.banner && (bannerUrl ? <img className="sheet-banner" src={bannerUrl} alt="" /> : <span className="sheet-banner" />)}
         <p className="sheet-eyebrow">{eyebrow}</p>
         <h1 className="sheet-title">{title}</h1>
       </header>
