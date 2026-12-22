@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
-import type { Chapter, Story } from '../db';
+import { db, type Chapter, type Story } from '../db';
 import { useCoverUrl } from '../components/Cover';
+import { sheetLook } from '../lib/bookLook';
 import { toGenre } from '../lib/genres';
 import { coverThumb } from '../lib/image';
 import { plainText } from '../lib/text';
@@ -12,8 +13,9 @@ import { supabase } from './supabase';
  * without an account (tables `publications` and `published_chapters`, in
  * supabase/schema.sql). Publishing copies the chapter: what readers see
  * changes only when the author updates it. The cover image, when there is
- * one, is a copy at covers/{user_id}/publicada-{storyId}, the only file of
- * the bucket anyone can read.
+ * one, is a copy at covers/{user_id}/publicada-{storyId}, and a chapter's
+ * image, at covers/{user_id}/pubcap-{chapterId}: the only files of the bucket
+ * anyone can read, while something published points to them.
  */
 
 export type Publication = {
@@ -25,6 +27,9 @@ export type Publication = {
   cover_color: string;
   cover_path: string | null;
   author_name: string;
+  /** Keys of lib/bookLook.ts, or unknown ones from a newer app. */
+  book_font: string;
+  title_style: string;
   chapter_count: number;
   last_chapter_at: string;
   profiles: { handle: string } | null;
@@ -39,12 +44,14 @@ export type PublishedChapterInfo = {
   excerpt: string;
   source_updated_at: number;
   published_at: string;
+  /** The image across the top, in Storage. */
+  banner_path: string | null;
 };
 
 export type PublishedChapter = PublishedChapterInfo & { content: JSONContent };
 
-const PUBLICATION_FIELDS = 'id, story_id, title, synopsis, genre, cover_color, cover_path, author_name, chapter_count, last_chapter_at, profiles(handle)';
-const CHAPTER_INFO_FIELDS = 'chapter_id, position, title, word_count, excerpt, source_updated_at, published_at';
+const PUBLICATION_FIELDS = 'id, story_id, title, synopsis, genre, cover_color, cover_path, author_name, book_font, title_style, chapter_count, last_chapter_at, profiles(handle)';
+const CHAPTER_INFO_FIELDS = 'chapter_id, position, title, word_count, excerpt, source_updated_at, published_at, banner_path';
 
 /** The account went over the limits for published stories (supabase/schema.sql). */
 export const isPublishQuota = (error: { message?: string } | null) => !!error?.message?.includes('lirismo_pub_quota');
@@ -168,25 +175,53 @@ export async function listShelves(): Promise<Shelf[]> {
 
 /* ---------- The author's side ---------- */
 
-export type MyPublication = { id: string; chapters: Map<string, PublishedChapterInfo> };
+export type MyPublication = { id: string; details: StoryDetails; chapters: Map<string, PublishedChapterInfo> };
 
 /** What of this story is published, or null when nothing is. */
 export async function getMyPublication(userId: string, storyId: string): Promise<MyPublication | null> {
-  const { data, error } = await supabase!.from('publications').select('id').eq('user_id', userId).eq('story_id', storyId).maybeSingle();
+  const { data, error } = await supabase!.from('publications').select(`id, ${DETAIL_FIELDS}`).eq('user_id', userId).eq('story_id', storyId).maybeSingle();
   if (error) throw error;
   if (!data) return null;
   const chapters = await supabase!.from('published_chapters').select(CHAPTER_INFO_FIELDS).eq('publication_id', data.id);
   if (chapters.error) throw chapters.error;
-  return { id: data.id, chapters: new Map((chapters.data as PublishedChapterInfo[]).map((c) => [c.chapter_id, c])) };
+  const { id, ...details } = data;
+  return { id, details, chapters: new Map((chapters.data as PublishedChapterInfo[]).map((c) => [c.chapter_id, c])) };
 }
 
 const coverPath = (userId: string, storyId: string) => `${userId}/publicada-${storyId}`;
+const bannerPath = (userId: string, chapterId: string) => `${userId}/pubcap-${chapterId}`;
+
+const DETAIL_FIELDS = 'title, synopsis, genre, cover_color, book_font, title_style';
+
+/** The story as its publication keeps it, images aside. */
+function storyDetails(story: Story) {
+  const look = sheetLook(story);
+  return {
+    title: story.title.trim().slice(0, 200) || 'Sem título',
+    synopsis: story.synopsis.slice(0, 2000),
+    genre: toGenre(story.genre) as string,
+    cover_color: /^#[0-9A-Fa-f]{6}$/.test(story.coverColor) ? story.coverColor : '#2F4A3F',
+    book_font: look.font as string,
+    title_style: look.title as string,
+  };
+}
+type StoryDetails = ReturnType<typeof storyDetails>;
+
+/** Whether readers still see an older title, synopsis, genre, color, font or title style. */
+export function detailsChanged(pub: MyPublication, story: Story) {
+  const now = storyDetails(story);
+  return (Object.keys(now) as (keyof StoryDetails)[]).some((k) => now[k] !== pub.details[k]);
+}
+
+/** Whether readers still see an older version of the chapter, or miss its image. */
+export const chapterChanged = (live: PublishedChapterInfo, chapter: Chapter) =>
+  live.source_updated_at < chapter.updatedAt || !!live.banner_path !== !!chapter.bannerId;
 
 /**
- * Creates the publication or brings its title, synopsis and cover up to date.
+ * Creates the publication or brings its details and cover up to date.
  * A cover image Storage refuses is left out: the story shows its color.
  */
-async function savePublication(userId: string, authorName: string, story: Story): Promise<string> {
+export async function savePublication(userId: string, authorName: string, story: Story): Promise<string> {
   let cover: string | null = null;
   let thumb = '';
   if (story.coverImage) {
@@ -196,6 +231,7 @@ async function savePublication(userId: string, authorName: string, story: Story)
     if (error) console.warn('Capa publicada', error);
     else {
       cover = coverPath(userId, story.id);
+      covers.delete(cover);
       // Without it the Home downloads the whole cover: no reason not to publish.
       thumb = await coverThumb(story.coverImage).catch(() => '');
     }
@@ -205,10 +241,7 @@ async function savePublication(userId: string, authorName: string, story: Story)
     .upsert(
       {
         story_id: story.id,
-        title: story.title.trim().slice(0, 200) || 'Sem título',
-        synopsis: story.synopsis.slice(0, 2000),
-        genre: toGenre(story.genre),
-        cover_color: /^#[0-9A-Fa-f]{6}$/.test(story.coverColor) ? story.coverColor : '#2F4A3F',
+        ...storyDetails(story),
         cover_path: cover,
         cover_thumb: thumb,
         author_name: authorName.slice(0, 60),
@@ -223,11 +256,35 @@ async function savePublication(userId: string, authorName: string, story: Story)
 }
 
 /**
+ * Copies the chapter's image to where readers can see it. Null when there is
+ * none, or when it could not be copied: the chapter goes out without it.
+ */
+async function publishBanner(userId: string, chapter: Chapter): Promise<string | null> {
+  if (!chapter.bannerId) return null;
+  const files = supabase!.storage.from('covers');
+  // Chosen on another device and not here yet: the synced one, in Storage.
+  const image = chapter.bannerImage ?? (await files.download(`${userId}/cap-${chapter.id}`)).data;
+  if (!image) return null;
+  const path = bannerPath(userId, chapter.id);
+  // Same address for every image: the browser has to ask whether it changed.
+  const { error } = await files.upload(path, image, { upsert: true, contentType: image.type || 'image/jpeg', cacheControl: '0' });
+  if (error) {
+    console.warn('Imagem do capítulo publicada', error);
+    return null;
+  }
+  covers.delete(path);
+  return path;
+}
+
+/**
  * Publishes (or updates) the given chapters, and brings the positions of the
- * ones already published in line with the current order.
+ * ones already published in line with the current order. Returns the chapters
+ * whose image could not go along.
  */
 export async function publishChapters(userId: string, authorName: string, story: Story, all: Chapter[], chapters: Chapter[]) {
   const id = await savePublication(userId, authorName, story);
+  const banners = new Map<string, string | null>();
+  for (const c of chapters) banners.set(c.id, await publishBanner(userId, c));
   const { error } = await supabase!.from('published_chapters').upsert(
     chapters.map((c) => ({
       publication_id: id,
@@ -238,12 +295,15 @@ export async function publishChapters(userId: string, authorName: string, story:
       word_count: c.wordCount,
       excerpt: excerpt(c.content),
       source_updated_at: c.updatedAt,
+      banner_path: banners.get(c.id),
     })),
     { onConflict: 'publication_id,chapter_id' },
   );
   if (error) throw error;
+  const bare = chapters.filter((c) => !banners.get(c.id));
+  if (bare.length) await supabase!.storage.from('covers').remove(bare.map((c) => bannerPath(userId, c.id)));
   await fixPositions(id, all);
-  return id;
+  return bare.filter((c) => c.bannerId);
 }
 
 async function fixPositions(publicationId: string, all: Chapter[]) {
@@ -267,24 +327,28 @@ export async function unpublishChapter(userId: string, publication: MyPublicatio
   if (publication.chapters.size <= 1 && publication.chapters.has(chapterId)) return unpublishStory(userId, publication);
   const { error } = await supabase!.from('published_chapters').delete().eq('publication_id', publication.id).eq('chapter_id', chapterId);
   if (error) throw error;
+  if (publication.chapters.get(chapterId)?.banner_path) await supabase!.storage.from('covers').remove([bannerPath(userId, chapterId)]);
 }
 
 /**
- * A story going to the trash leaves the community right away, cover and all.
+ * A story going to the trash leaves the community right away, images and all.
  * The server does the same once the change syncs (supabase/schema.sql), so a
  * failure here, offline for one, only delays it.
  */
 export async function unpublishTrashed(userId: string, storyId: string) {
   const { error } = await supabase!.from('publications').delete().eq('user_id', userId).eq('story_id', storyId);
   if (error) throw error;
-  await supabase!.storage.from('covers').remove([coverPath(userId, storyId)]);
+  // Every chapter: the sync may have taken the publication down first, with the list of images.
+  const chapters = await db.chapters.where('storyId').equals(storyId).primaryKeys();
+  await supabase!.storage.from('covers').remove([coverPath(userId, storyId), ...chapters.map((id) => bannerPath(userId, id))]);
 }
 
 export async function unpublishStory(userId: string, publication: MyPublication) {
   const { data, error } = await supabase!.from('publications').delete().eq('id', publication.id).select('story_id');
   if (error) throw error;
   const storyId = data?.[0]?.story_id as string | undefined;
-  if (storyId) await supabase!.storage.from('covers').remove([coverPath(userId, storyId)]);
+  const banners = [...publication.chapters.values()].flatMap((c) => c.banner_path ?? []);
+  if (storyId) await supabase!.storage.from('covers').remove([coverPath(userId, storyId), ...banners]);
 }
 
 /* ---------- Text ---------- */
@@ -337,11 +401,11 @@ export function publishableDoc(input: JSONContent, depth = 0): JSONContent {
   return out;
 }
 
-/* ---------- Covers ---------- */
+/* ---------- Images ---------- */
 
 const covers = new Map<string, Promise<Blob | undefined>>();
 
-/** The cover image of a published story, downloaded once per visit. */
+/** The cover of a published story, or the image of a chapter, downloaded once per visit. */
 export function usePublishedCover(path: string | null): Blob | undefined {
   const [blob, setBlob] = useState<Blob>();
   useEffect(() => {

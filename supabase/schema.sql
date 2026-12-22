@@ -152,7 +152,8 @@ update storage.buckets set file_size_limit = 1048576 where id = 'covers';
 
 -- No máximo 50 capas por conta (trocar uma capa que já existe passa sempre).
 -- As imagens de capítulo ({user_id}/cap-{chapterId}, uns 30 KB cada) contam à
--- parte, até 100, para não tomarem o lugar das capas das histórias.
+-- parte, até 100, para não tomarem o lugar das capas das histórias. As cópias
+-- delas na comunidade ({user_id}/pubcap-{chapterId}) também, até outras 100.
 -- Fica num schema que a API não publica; a regra de "enviar" não pode contar
 -- storage.objects direto, porque daria recursão infinita nas regras da tabela.
 create schema if not exists private;
@@ -160,11 +161,16 @@ grant usage on schema private to authenticated;
 
 create or replace function private.cover_allowed(object_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
+  with kinds as (
+    select (select auth.uid())::text || '/cap-' as cap, (select auth.uid())::text || '/pubcap-' as pubcap
+  )
   select exists (select 1 from storage.objects where bucket_id = 'covers' and name = object_name)
       or (select count(*) from storage.objects
           where bucket_id = 'covers' and (storage.foldername(name))[1] = (select auth.uid())::text
-            and starts_with(name, (select auth.uid())::text || '/cap-') = starts_with(object_name, (select auth.uid())::text || '/cap-'))
-         < case when starts_with(object_name, (select auth.uid())::text || '/cap-') then 100 else 50 end;
+            and starts_with(name, cap) = starts_with(object_name, cap)
+            and starts_with(name, pubcap) = starts_with(object_name, pubcap))
+         < case when starts_with(object_name, cap) or starts_with(object_name, pubcap) then 100 else 50 end
+  from kinds;
 $$;
 revoke all on function private.cover_allowed(text) from public, anon;
 grant execute on function private.cover_allowed(text) to authenticated;
@@ -226,7 +232,7 @@ grant execute on function public.handle_available(text) to authenticated;
 -- o que os leitores veem até o autor atualizar (src/sync/community.ts). Só
 -- publica quem tem @ (a referência a profiles exige). Para tirar do ar uma
 -- história denunciada: delete from publications where id = '<id>';
--- (os capítulos vão junto, e a capa deixa de ser pública).
+-- (os capítulos vão junto, e a capa e as imagens deixam de ser públicas).
 create table if not exists publications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references profiles (user_id) on delete cascade,
@@ -258,6 +264,15 @@ alter table publications drop constraint if exists publications_cover_thumb;
 alter table publications add constraint publications_cover_thumb
   check (cover_thumb = '' or (length(cover_thumb) <= 32000 and cover_thumb ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$'));
 
+-- A aparência do livro: as chaves de src/lib/bookLook.ts. O banco só confere o
+-- formato, para uma fonte nova no app não pedir SQL; quem lê com um app que
+-- não conhece a chave vê o padrão.
+alter table publications add column if not exists book_font text not null default 'literata';
+alter table publications add column if not exists title_style text not null default 'classico';
+alter table publications drop constraint if exists publications_look;
+alter table publications add constraint publications_look
+  check (book_font ~ '^[a-z]{1,20}$' and title_style ~ '^[a-z]{1,20}$');
+
 -- A ordem da Home, com o id para desempatar na paginação (community_feed).
 drop index if exists publications_recent;
 create index if not exists publications_feed on publications (last_chapter_at desc, id desc) where chapter_count > 0;
@@ -282,6 +297,15 @@ create table if not exists published_chapters (
   foreign key (publication_id, user_id) references publications (id, user_id) on delete cascade
 );
 
+-- A imagem do capítulo é uma cópia em covers/{user_id}/pubcap-{chapter_id}. Só
+-- esse caminho, como na capa: apontar para outro arquivo o tornaria público.
+alter table published_chapters add column if not exists banner_path text;
+alter table published_chapters drop constraint if exists published_chapters_banner_path;
+alter table published_chapters add constraint published_chapters_banner_path
+  check (banner_path = user_id::text || '/pubcap-' || chapter_id);
+-- Para a regra "imagens de capítulo publicadas", que procura pelo caminho.
+create index if not exists published_chapters_banner on published_chapters (banner_path) where banner_path is not null;
+
 alter table publications enable row level security;
 alter table published_chapters enable row level security;
 
@@ -290,11 +314,11 @@ alter table published_chapters enable row level security;
 -- upsert da API repete as colunas da chave no update, por isso elas entram.
 revoke all on publications, published_chapters from anon, authenticated;
 grant select on publications, published_chapters to anon, authenticated;
-grant insert (story_id, title, synopsis, genre, cover_color, cover_path, cover_thumb, author_name),
-  update (story_id, title, synopsis, genre, cover_color, cover_path, cover_thumb, author_name),
+grant insert (story_id, title, synopsis, genre, cover_color, cover_path, cover_thumb, author_name, book_font, title_style),
+  update (story_id, title, synopsis, genre, cover_color, cover_path, cover_thumb, author_name, book_font, title_style),
   delete on publications to authenticated;
-grant insert (publication_id, chapter_id, position, title, content, word_count, excerpt, source_updated_at),
-  update (publication_id, chapter_id, position, title, content, word_count, excerpt, source_updated_at),
+grant insert (publication_id, chapter_id, position, title, content, word_count, excerpt, source_updated_at, banner_path),
+  update (publication_id, chapter_id, position, title, content, word_count, excerpt, source_updated_at, banner_path),
   delete on published_chapters to authenticated;
 
 drop policy if exists "todos: ler" on publications;
@@ -326,6 +350,11 @@ create policy "autores: ler" on profiles for select to anon, authenticated
 drop policy if exists "capas publicadas: ler" on storage.objects;
 create policy "capas publicadas: ler" on storage.objects for select to anon, authenticated
   using (bucket_id = 'covers' and exists (select 1 from public.publications p where p.cover_path = name));
+
+-- A imagem do capítulo só é pública enquanto o capítulo está no ar com ela.
+drop policy if exists "imagens de capítulo publicadas: ler" on storage.objects;
+create policy "imagens de capítulo publicadas: ler" on storage.objects for select to anon, authenticated
+  using (bucket_id = 'covers' and exists (select 1 from public.published_chapters c where c.banner_path = name));
 
 -- Todo capítulo que já foi publicado, com a data da primeira vez, mesmo
 -- depois de sair do ar. Sem isto, tirar do ar e publicar de novo levaria a

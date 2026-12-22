@@ -4,6 +4,7 @@ import { Cover } from '../components/Cover';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { ChapterPages } from '../components/ChapterPages';
+import { openingLabel, sheetLook, type BookFont, type TitleStyle } from '../lib/bookLook';
 import { chapterName, formatNumber, plural } from '../lib/text';
 import { markRead, useReadingProgress } from '../lib/reading';
 import {
@@ -164,9 +165,21 @@ function ChapterPage({ story, chapterId }: { story: Loaded; chapterId: string })
   if (chapter === null) return <Gone message="Este capítulo não está mais publicado." />;
   if (!chapter) return null;
 
+  const look = {
+    ...sheetLook({ bookFont: p.book_font as BookFont, titleStyle: p.title_style as TitleStyle }),
+    banner: !!chapter.banner_path,
+  };
+
   return (
     <main className="reader-main reader-chapter">
-      <ChapterPages key={chapter.chapter_id} eyebrow={p.title} title={chapterName(chapter.position, chapter.title)} content={chapter.content} />
+      <ChapterPages
+        key={chapter.chapter_id}
+        eyebrow={look.title === 'numero' ? openingLabel(chapter.position, look.title) : p.title}
+        title={chapterName(chapter.position, chapter.title)}
+        content={chapter.content}
+        look={look}
+        bannerPath={chapter.banner_path}
+      />
 
       <nav className="reader-nav" aria-label="Capítulos">
         {prev ? (

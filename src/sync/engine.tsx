@@ -139,7 +139,12 @@ const imageOwner = (name: string): ChangeKey =>
 /** Deletes from Storage the image of a story or chapter that no longer exists. */
 async function removeImageOf({ kind, id }: ChangeKey) {
   if (kind === 'stories') await removeCover(id);
-  if (kind === 'chapters') await removeCover(bannerName(id));
+  if (kind === 'chapters') {
+    const had = await syncDb.covers.get(bannerName(id));
+    await removeCover(bannerName(id));
+    // And the copy readers saw, if it was published (community.ts).
+    if (had) await supabase!.storage.from('covers').remove([coverPath(`pubcap-${id}`)]);
+  }
 }
 
 async function removeCover(storyId: string) {

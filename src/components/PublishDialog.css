@@ -26,6 +26,20 @@
   border-radius: 50%;
   background: var(--accent);
 }
+.publish-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--brass-ink);
+}
+.publish-details .btn {
+  flex: none;
+}
 .publish-list {
   list-style: none;
   margin: 14px 0;
