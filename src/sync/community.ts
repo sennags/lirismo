@@ -106,7 +106,7 @@ export type FeedItem = {
   cover_color: string;
   cover_path: string | null;
   /** The small cover, a data URL; empty in stories published before it existed. */
-  cover_thumb: string;
+  cover_thumb: string | null;
   author_name: string;
   chapter_count: number;
   last_chapter_at: string;
@@ -432,7 +432,7 @@ export function usePublishedCover(path: string | null): Blob | undefined {
  * The cover the Home shows: the small one that came with the story, or, for
  * a story published before it existed, the whole one from Storage.
  */
-export function useFeedCover(item: FeedItem): string | undefined {
+export function useFeedCover(item: Pick<FeedItem, 'cover_path' | 'cover_thumb'>): string | undefined {
   const thumb = (item.cover_path && item.cover_thumb) || undefined;
   const whole = useCoverUrl(usePublishedCover(thumb ? null : item.cover_path));
   return thumb ?? whole;

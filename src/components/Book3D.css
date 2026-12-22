@@ -1,0 +1,79 @@
+.book3d {
+  --book-h: calc(var(--book-w) * 1.4375);
+  flex: none;
+  display: block;
+  width: var(--book-w);
+  height: var(--book-h);
+  perspective: 900px;
+}
+.book3d-solid {
+  --thick: calc(var(--book-w) * 0.2);
+  display: block;
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateY(var(--book-turn, -30deg));
+  transition: transform 0.35s ease;
+}
+.book3d .cover {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  box-shadow: none;
+  transform: translateZ(calc(var(--thick) / 2));
+}
+.book3d .cover-title {
+  font-size: calc(var(--book-w) * 0.145);
+}
+.book3d-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  box-shadow: 0 0 22px 4px var(--shadow-tint);
+  transform: translateZ(calc(var(--thick) / -2));
+}
+.book3d-pages {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: calc(var(--thick) / -2 + 4px);
+  width: var(--thick);
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 25% 80%, rgba(0, 0, 0, 0.25)),
+    repeating-linear-gradient(90deg, #efe6d2 0 1.5px, #cbbfa5 1.5px 2.5px);
+  transform: rotateY(90deg);
+}
+
+/* Paper tabs between the pages of a book under revision */
+.book3d-tabs {
+  position: absolute;
+  top: 14%;
+  right: -13px;
+  display: grid;
+  gap: 9px;
+  width: 17px;
+}
+.book3d-tabs > span {
+  height: 9px;
+  border-radius: 0 2px 2px 0;
+  background: #f0c65a;
+}
+.book3d-tabs > span:nth-child(2) {
+  width: 13px;
+  background: #ee8f8a;
+}
+.book3d-tabs > span:nth-child(3) {
+  margin-top: 22px;
+  background: #8fc3d8;
+}
+
+a:hover > .book3d .book3d-solid,
+a:focus-visible > .book3d .book3d-solid {
+  transform: rotateY(calc(var(--book-turn, -30deg) - 16deg)) translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book3d-solid {
+    transition: none;
+  }
+}

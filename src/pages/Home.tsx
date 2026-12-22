@@ -1,17 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isInTrash } from '../db';
-import { Cover } from '../components/Cover';
-import { Icon } from '../components/Icon';
-import { Logo } from '../components/Logo';
-import { AccountMenu } from '../components/AccountMenu';
+import { Book3D } from '../components/Book3D';
+import { withCaret } from '../components/Caret';
+import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
-import { GenreSearch } from '../components/GenreSearch';
-import { chapterName, plural } from '../lib/text';
+import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
+import { chapterLabel, lastSentence, plural } from '../lib/text';
 import { useReadingProgress } from '../lib/reading';
 import {
-  FEED_PAGE,
   getFeatured,
   listFeed,
   listShelves,
@@ -28,62 +26,77 @@ import './Home.css';
 const WORDS_PER_MINUTE = 230;
 const minutesOf = (words: number | null) => (words ? Math.max(1, Math.round(words / WORDS_PER_MINUTE)) : 0);
 
-const COLLECTIONS: Record<Collection, { title: string; note: (n: number) => string }> = {
-  curtas: { title: 'Para ler numa sentada', note: (n) => `${plural(n, 'história', 'histórias')} de até 20 min` },
-  novas: { title: 'Histórias novas', note: (n) => `${plural(n, 'publicada', 'publicadas')} esta semana` },
+/** What a drawer says, and what the reader finds in it. */
+const COLLECTIONS: Record<Collection, { title: string; note: string }> = {
+  novas: { title: 'Histórias novas', note: 'Publicadas esta semana' },
+  curtas: { title: 'Leituras curtas', note: 'Histórias de até 20 min' },
 };
 
+// What the last visit found: coming back does not start from an empty page.
+let lastFeatured: FeedItem | null | undefined;
+let lastShelves: Shelf[] = [];
+
 /**
- * The Home: the story of the day on a banner, and below it the community's
- * stories, each a book with its library card, newest chapter first, with
- * blocks that open a collection or a genre. Above all, where the author stopped writing (or,
- * without an account, an invitation to start). Stories come a page at a
- * time ("Carregar mais").
+ * The Home: the story of the day on a wall in its cover's color; below it,
+ * the sentence where the author stopped writing (or an invitation to start),
+ * the cabinet that filters by collection, and the community's
+ * stories, each a book with its library card, newest chapter first. Stories
+ * come a page at a time ("Carregar mais").
  */
 export function Home() {
   const account = useAccount();
-  const [genre, setGenre] = useState('');
   const [collection, setCollection] = useState<Collection>();
   // undefined while the first page loads; null when it failed.
   const [feed, setFeed] = useState<FeedItem[] | null>();
+  const [filtering, setFiltering] = useState(false);
   const [next, setNext] = useState<FeedCursor | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
-  const [featured, setFeatured] = useState<FeedItem | null>(null);
-  const [shelves, setShelves] = useState<Shelf[]>([]);
+  // undefined while it loads; null when there is none to show.
+  const [featured, setFeatured] = useState(lastFeatured);
+  const [shelves, setShelves] = useState(lastShelves);
   // Read when a page is asked for, without asking again when it changes:
   // reading happens on other pages, and coming back loads the Home again.
   const progress = useRef<Record<string, number>>({});
   progress.current = useReadingProgress();
   // Answers to an older request (another filter) are dropped.
   const request = useRef(0);
-  const filtered = !!genre || !!collection;
 
   useEffect(() => {
-    if (!account.configured) return;
-    // The banner and the blocks are extras: without them, the stories still show.
-    getFeatured(progress.current).then(setFeatured, (err) => console.error(err));
-    listShelves().then(setShelves, (err) => console.error(err));
+    if (!account.configured) return setFeatured(null);
+    // The banner and the drawers are extras: without them, the stories still show.
+    getFeatured(progress.current).then(
+      (item) => setFeatured((lastFeatured = item)),
+      (err) => {
+        console.error(err);
+        setFeatured((old) => old ?? null);
+      },
+    );
+    listShelves().then((list) => setShelves((lastShelves = list)), (err) => console.error(err));
   }, [account.configured]);
 
   useEffect(() => {
     if (!account.configured) return setFeed(null);
     const mine = ++request.current;
-    setFeed(undefined);
+    // The stories of the last filter stay until the new ones arrive, so the page does not jump.
+    setFiltering(true);
     setNext(null);
     setMoreFailed(false);
-    listFeed({ genre, collection }, progress.current).then(
+    listFeed({ collection }, progress.current).then(
       (page) => {
         if (mine !== request.current) return;
         setFeed(page.items);
         setNext(page.next);
+        setFiltering(false);
       },
       (err) => {
         console.error(err);
-        if (mine === request.current) setFeed(null);
+        if (mine !== request.current) return;
+        setFeed(null);
+        setFiltering(false);
       },
     );
-  }, [genre, collection, account.configured]);
+  }, [collection, account.configured]);
 
   async function loadMore() {
     if (!next || !feed) return;
@@ -91,7 +104,7 @@ export function Home() {
     setLoadingMore(true);
     setMoreFailed(false);
     try {
-      const page = await listFeed({ genre, collection }, progress.current, next);
+      const page = await listFeed({ collection }, progress.current, next);
       if (mine !== request.current) return;
       // A story that got a new chapter meanwhile could show up twice.
       const have = new Set(feed.map((f) => f.id));
@@ -105,74 +118,56 @@ export function Home() {
     }
   }
 
-  function openShelf(shelf: Shelf) {
-    if (shelf.kind === 'genero') {
-      setGenre(shelf.key);
-      setCollection(undefined);
-    } else {
-      setCollection(shelf.key as Collection);
-      setGenre('');
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  // The banner's story is not repeated right below it.
-  const showBanner = !filtered && !!featured;
-  const items = (feed ?? []).filter((f) => !showBanner || f.id !== featured!.id);
+  // The banner's story is not repeated right below it, except as the answer to a filter.
+  const items = (feed ?? []).filter((f) => collection || f.id !== featured?.id);
+  const cover = useFeedCover(featured ?? NO_STORY);
+  const color = useVividColor(featured?.id ?? '', featured?.cover_color ?? EMPTY_WALL, cover);
+  const writing = <Writing signedIn={!!account.email} />;
 
   return (
-    <div className="library home">
-      <header className="library-header home-header">
-        <Link to="/" className="brand">
-          <Logo size={34} />
-          <span className="brand-name">Lirismo</span>
-        </Link>
-        <div className="library-actions">
-          <Link to="/biblioteca" className="btn btn-outline">
-            <Icon name="book" size={16} />
-            Minha biblioteca
-          </Link>
-          <AccountMenu />
-        </div>
-      </header>
+    <div className="home" style={{ '--wall-from': color } as CSSProperties}>
+      <div className="wall home-hero">
+        <TopBar />
+        {featured && <Banner item={featured} cover={cover} color={color} />}
+        {featured === undefined && <div className="home-hero-space" />}
+        {featured === null && <div className="home-hero-writing">{writing}</div>}
+      </div>
 
-      <main className="library-main home-main">
-        <WritingBand signedIn={!!account.email} />
-
-        {showBanner && <Banner item={featured!} />}
+      <main className="home-main">
+        {featured !== null && <div className={featured ? 'home-beside' : ''}>{writing}</div>}
 
         {account.configured && (
-          <div className="home-filters">
-            {collection && (
-              <div className="genre-search">
-                <span className="genre-search-label">Coleção:</span>
-                <span className="genre-tag">
-                  {COLLECTIONS[collection].title}
-                  <button type="button" className="genre-tag-clear" aria-label="Tirar o filtro da coleção" onClick={() => setCollection(undefined)}>
-                    <Icon name="close" size={14} />
-                  </button>
-                </span>
-              </div>
-            )}
-            <GenreSearch value={genre} onChange={setGenre} />
+          <div className="wall home-cabinet" role="group" aria-label="Filtrar as histórias">
+            <Drawer title="Todas" open={!collection} onOpen={() => setCollection(undefined)} />
+            {(Object.keys(COLLECTIONS) as Collection[]).map((key) => (
+              <Drawer
+                key={key}
+                {...COLLECTIONS[key]}
+                count={shelves.find((s) => s.kind === 'colecao' && s.key === key)?.story_count}
+                open={collection === key}
+                onOpen={() => setCollection(key)}
+              />
+            ))}
           </div>
         )}
 
-        {feed === undefined && <p className="home-quiet">Buscando os lançamentos…</p>}
-        {feed === null && account.configured && (
+        {feed === undefined && account.configured && <p className="home-quiet">Buscando os lançamentos…</p>}
+        {feed === null && account.configured && !filtering && (
           <p className="home-quiet">Não deu para buscar os lançamentos agora. Confira a internet e recarregue a página.</p>
         )}
-        {feed?.length === 0 && (
-          <div className="empty home-empty">
+        {feed?.length === 0 && !filtering && (
+          <p className="home-quiet">
             {collection
-              ? <>Nenhuma história nesta coleção{genre && <> com o gênero {genre.toLowerCase()}</>} por enquanto.</>
-              : genre
-                ? <>Ainda não há histórias de {genre.toLowerCase()} publicadas.</>
-                : <>Ninguém publicou ainda. Que tal ser a primeira história? No menu da história, use “Publicar”.</>}
-          </div>
+              ? `Nenhuma história em “${COLLECTIONS[collection].title}” por enquanto.`
+              : 'Ninguém publicou ainda. Que tal ser a primeira história? No menu da história, use “Publicar”.'}
+          </p>
         )}
 
-        {items.length > 0 && <StoryCards items={items} shelves={filtered ? [] : shelves} onShelf={openShelf} />}
+        {items.length > 0 && (
+          <section className={`home-cards ${filtering ? 'is-waiting' : ''}`} aria-label="Lançamentos" aria-busy={filtering}>
+            {items.map((item) => <StoryCard key={item.id} item={item} />)}
+          </section>
+        )}
 
         {next && (
           <div className="home-more">
@@ -192,42 +187,42 @@ export function Home() {
   );
 }
 
+/** Stands in for the story of the day while there is none. */
+const NO_STORY = { cover_path: null, cover_thumb: null };
+
 /** Where the author stopped writing; without a story, an invitation to start one. */
-function WritingBand({ signedIn }: { signedIn: boolean }) {
+function Writing({ signedIn }: { signedIn: boolean }) {
   const recent = useLiveQuery(async () => {
     const stories = (await db.stories.orderBy('updatedAt').reverse().toArray()).filter((s) => !isInTrash(s));
     const story = stories[0];
     const chapter = story?.lastChapterId ? await db.chapters.get(story.lastChapterId) : undefined;
     return { story, chapter };
   }, []);
-  if (!recent) return <div className="home-band-space" />;
+  if (!recent) return <div className="home-writing" />;
+  const { story, chapter } = recent;
 
-  if (recent.story && recent.chapter) {
+  if (story && chapter) {
+    const sentence = lastSentence(chapter.content);
+    const title = chapter.title.trim();
+    const label = chapterLabel(chapter.order);
+    const where = title ? `em “${title}”` : `no ${label.toLowerCase()}`;
     return (
-      <Link to={`/historia/${recent.story.id}/capitulo/${recent.chapter.id}`} className="home-band">
-        <Icon name="edit" size={18} />
-        <span className="home-band-text">
-          Você parou em <strong>{recent.story.title}</strong>, {chapterName(recent.chapter.order, recent.chapter.title).toLowerCase()}
-        </span>
-        <span className="home-band-action">
-          Continuar
-          <Icon name="arrowRight" size={16} />
+      <Link to={`/historia/${story.id}/capitulo/${chapter.id}`} className="home-writing">
+        <span className="home-writing-line">{withCaret(sentence || title || label)}</span>
+        <span className="home-writing-where">
+          {sentence ? `Você parou aqui, ${where}, de ${story.title}` : `Uma folha em branco espera você em ${story.title}`}
         </span>
       </Link>
     );
   }
   return (
-    <div className="home-band home-band-invite">
-      <span className="home-band-text">
-        <strong className="home-band-title">Escreva a sua também.</strong>
-        Planeje, escreva e publique a sua história, um capítulo de cada vez.
+    <Link to="/biblioteca" className="home-writing">
+      <span className="home-writing-line">{withCaret('Escreva a sua também')}</span>
+      <span className="home-writing-where">
+        {story ? 'Abra a biblioteca e continue a sua história' : 'Comece uma história e publique um capítulo de cada vez'}
       </span>
-      <Link to="/biblioteca" className="home-band-action">
-        {recent.story ? 'Abrir a biblioteca' : 'Começar a escrever'}
-        <Icon name="arrowRight" size={16} />
-      </Link>
-      {!signedIn && <span className="home-band-note">Sem conta, tudo fica guardado neste aparelho. Entre para publicar.</span>}
-    </div>
+      {!signedIn && <span className="home-writing-note">Sem conta, tudo fica guardado neste aparelho. Entre para publicar.</span>}
+    </Link>
   );
 }
 
@@ -256,113 +251,61 @@ function ReadLink({ item, className }: { item: FeedItem; className: string }) {
   );
 }
 
-/** The average color of an image, from a 1 × 1 copy of it. */
-async function averageColor(url: string): Promise<string | undefined> {
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1;
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(image, 0, 0, 1, 1);
-    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-    return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The average color of the story's cover, or the author's color while (or if) there is no image. */
-function useCoverColor(item: FeedItem, cover: string | undefined) {
-  const [color, setColor] = useState(item.cover_color);
-  useEffect(() => {
-    if (!cover) return setColor(item.cover_color);
-    let alive = true;
-    averageColor(cover).then((c) => alive && setColor(c ?? item.cover_color));
-    return () => {
-      alive = false;
-    };
-  }, [cover, item.cover_color]);
-  return color;
-}
-
-/**
- * The story of the day: the whole cover, never stretched, and the rest of
- * the banner in the cover's color, darkened so light letters always read.
- */
-function Banner({ item }: { item: FeedItem }) {
-  const cover = useFeedCover(item);
-  const color = useCoverColor(item, cover);
+/** The story of the day, as big as the page: its book leaves the wall and leans over what comes next. */
+function Banner({ item, cover, color }: { item: FeedItem; cover: string | undefined; color: string }) {
   const tag = tagOf(item);
   const total = minutesOf(item.total_words);
   // The author's synopsis; without one, how the next chapter begins.
   const about = item.synopsis.trim() || item.next_excerpt;
+  const meta = [
+    item.genre,
+    plural(item.chapter_count, 'capítulo', 'capítulos'),
+    total > 0 && `${total} min`,
+    item.handle ? `@${item.handle}` : item.author_name,
+  ];
 
   return (
-    <section className="home-banner" style={{ background: `color-mix(in srgb, ${color} 42%, #14110d)` }} aria-label="Destaque do dia">
-      <Link to={`/ler/${item.id}`} className="home-banner-cover" aria-label={`${item.title}, página da história`}>
-        <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color }} imageUrl={cover} size="fill" />
+    <section className="home-banner" aria-label="Destaque do dia">
+      {/* The title right beside it is the same link. */}
+      <Link to={`/ler/${item.id}`} className="home-banner-book" tabIndex={-1} aria-hidden="true">
+        <Book3D title={item.title} coverColor={item.cover_color} imageUrl={cover} backColor={color} />
       </Link>
       <div className="home-banner-body">
-        <span className="home-banner-kicker">
-          Destaque do dia{tag?.isNew ? ' · história nova' : ''}{item.genre && ` · ${item.genre}`}
-        </span>
-        <Link to={`/ler/${item.id}`} className="home-banner-title">{item.title}</Link>
-        <span className="home-banner-meta">
-          {item.handle ? `@${item.handle}` : item.author_name} · {plural(item.chapter_count, 'capítulo', 'capítulos')}
-          {total > 0 && ` · ${total} min`}
-        </span>
+        <p className="home-banner-kicker">Destaque do dia{tag?.isNew ? ' · história nova' : ''}</p>
+        <h1 className={item.title.length > 24 ? 'is-long' : ''}>
+          <Link to={`/ler/${item.id}`}>{item.title}</Link>
+        </h1>
         {about && <p className="home-banner-about">{about}</p>}
-        <ReadLink item={item} className="home-banner-action" />
+        <p className="home-banner-meta">{meta.filter(Boolean).join(' · ')}</p>
+        <ReadLink item={item} className="wall-btn" />
       </div>
     </section>
   );
 }
 
-/** Stories before the first pair of blocks, and between one pair and the next. */
-const SHELF_EVERY = [4, 12];
-
-/**
- * The stories, two to a row, each a book with a library card coming out of
- * its pages. The blocks of collections and genres go in between, in pairs,
- * each one once.
- */
-function StoryCards({ items, shelves, onShelf }: { items: FeedItem[]; shelves: Shelf[]; onShelf: (s: Shelf) => void }) {
-  const cards: ReactNode[] = [];
-  let shelf = 0;
-  items.forEach((item, i) => {
-    cards.push(<StoryCard key={item.id} item={item} />);
-    if (!SHELF_EVERY.includes((i % FEED_PAGE) + 1)) return;
-    const pair = shelves.slice(shelf, shelf + 2);
-    shelf += pair.length;
-    if (pair.length) {
-      cards.push(
-        <div key={`blocos-${i}`} className="home-shelves">
-          {pair.map((s) => <ShelfTile key={`${s.kind}:${s.key}`} shelf={s} onOpen={() => onShelf(s)} />)}
-        </div>,
-      );
-    }
-  });
-  return <section className="home-cards" aria-label="Lançamentos">{cards}</section>;
+/** A drawer of the card catalogue: a collection, or every story. */
+function Drawer({ title, note, count, open, onOpen }: { title: string; note?: string; count?: number; open: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" className="home-drawer" aria-pressed={open} title={note} onClick={onOpen}>
+      <span className="home-drawer-label">
+        {title}
+        {count !== undefined && <span className="home-drawer-count">{count}</span>}
+      </span>
+      <span className="home-drawer-pull" aria-hidden="true" />
+    </button>
+  );
 }
 
 /** The cover stays clean: title, author and what the story is about are on the card. */
 function StoryCard({ item }: { item: FeedItem }) {
   const cover = useFeedCover(item);
-  const color = useCoverColor(item, cover);
+  const color = useCoverColor(item.cover_color, cover);
   const tag = tagOf(item);
   const about = item.synopsis.trim() || item.next_excerpt;
   const minutes = minutesOf(item.total_words);
   return (
     <Link to={`/ler/${item.id}`} className="home-card">
-      <span className="home-book" aria-hidden="true">
-        <span className="home-book-solid">
-          <span className="home-book-back" style={{ background: `color-mix(in srgb, ${color} 60%, #14110d)` }} />
-          <span className="home-book-pages" />
-          <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color }} imageUrl={cover} size="fill" />
-        </span>
-      </span>
+      <Book3D title={item.title} coverColor={item.cover_color} imageUrl={cover} backColor={color} />
       <span className="home-file">
         <span className="home-file-head">
           <span className="home-file-title">{item.title}</span>
@@ -377,17 +320,5 @@ function StoryCard({ item }: { item: FeedItem }) {
         </span>
       </span>
     </Link>
-  );
-}
-
-function ShelfTile({ shelf, onOpen }: { shelf: Shelf; onOpen: () => void }) {
-  const collection = shelf.kind === 'colecao' ? COLLECTIONS[shelf.key as Collection] : undefined;
-  return (
-    <button type="button" className={`home-shelf ${collection ? 'is-collection' : ''}`} onClick={onOpen}>
-      <span className="home-shelf-title">{collection?.title ?? shelf.key}</span>
-      <span className="home-shelf-note">
-        {collection ? collection.note(shelf.story_count) : plural(shelf.story_count, 'história', 'histórias')}
-      </span>
-    </button>
   );
 }
