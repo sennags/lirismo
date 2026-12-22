@@ -2,13 +2,15 @@
   min-height: 100dvh;
 }
 .reader-header {
+  --side: clamp(16px, 5vw, 72px);
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 16px clamp(16px, 5vw, 72px);
+  padding: 16px var(--side);
   border-bottom: 1px solid var(--line);
 }
 .reader-brand {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -26,12 +28,28 @@
   color: var(--ink-3);
   font-size: 14px;
   text-decoration: none;
-  overflow: hidden;
   white-space: nowrap;
+}
+.reader-crumb span {
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 .reader-crumb:hover {
   color: var(--ink);
+}
+/* Beside the sheet, a fifth of the window from the edge. The negative margin keeps the header's height. */
+.reader-theme {
+  margin: -8px max(0px, 20vw - var(--side) - 22px) -8px auto;
+  color: var(--ink-3);
+}
+.reader-theme:hover {
+  color: var(--ink);
+}
+/* No room to spare: right after the story's name. */
+@media (max-width: 640px) {
+  .reader-theme {
+    margin: -8px 0 -8px -8px;
+  }
 }
 
 .reader-main {

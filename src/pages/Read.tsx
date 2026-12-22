@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Cover, useCoverUrl } from '../components/Cover';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { ChapterPages } from '../components/ChapterPages';
 import { TopBar } from '../components/TopBar';
@@ -9,6 +9,7 @@ import { openingLabel, sheetLook, type BookFont, type TitleStyle } from '../lib/
 import { EMPTY_WALL, knownColor, useVividColor } from '../lib/coverColor';
 import { chapterLabel, chapterName, plural } from '../lib/text';
 import { markRead, minutesOf, useReadingProgress } from '../lib/reading';
+import { setSettings, THEME_LABEL, useSettings, type Theme } from '../lib/settings';
 import {
   getPublication,
   getPublishedChapter,
@@ -72,12 +73,28 @@ export function Read() {
         {story && (
           <Link to={`/ler/${pubId}`} className="reader-crumb">
             <Icon name="back" size={16} />
-            {story.publication.title}
+            <span>{story.publication.title}</span>
           </Link>
         )}
+        <ThemeButton />
       </header>
       {trouble ? <Gone message={trouble} /> : story && <ChapterPage story={story} chapterId={chapterId} />}
     </div>
+  );
+}
+
+const THEME_ICON: Record<Theme, IconName> = { claro: 'sun', meio: 'sunset', escuro: 'moon' };
+const THEME_CYCLE = Object.keys(THEME_ICON) as Theme[];
+
+/** Goes through the three themes (also in Settings → Aparência). */
+function ThemeButton() {
+  const { theme } = useSettings();
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length];
+  const label = `Tema ${THEME_LABEL[theme].toLowerCase()}. Trocar para ${THEME_LABEL[next].toLowerCase()}`;
+  return (
+    <button type="button" className="icon-btn reader-theme" aria-label={label} title={label} onClick={() => setSettings({ theme: next })}>
+      <Icon name={THEME_ICON[theme]} size={20} />
+    </button>
   );
 }
 
