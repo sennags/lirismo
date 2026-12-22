@@ -23,7 +23,7 @@ export function useBannerUrl(chapter?: Pick<Chapter, 'bannerId' | 'bannerImage'>
 
 type CoverProps = {
   story: Pick<Story, 'title' | 'genre' | 'coverColor' | 'coverImage'>;
-  /** `fill` takes the size of the box around it (the Home's mosaic). */
+  /** `fill` takes the size of the box around it (the Home). */
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'fill';
   /** An image that already has an address, in place of `coverImage`. */
   imageUrl?: string;
