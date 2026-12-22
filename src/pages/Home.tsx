@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isInTrash } from '../db';
+import { Book3D } from '../components/Book3D';
 import { Cover } from '../components/Cover';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { AccountMenu } from '../components/AccountMenu';
 import { useAccount } from '../components/AccountDialogs';
 import { GenreSearch } from '../components/GenreSearch';
+import { useCoverColor } from '../lib/coverColor';
 import { chapterName, plural } from '../lib/text';
 import { useReadingProgress } from '../lib/reading';
 import {
@@ -256,44 +258,13 @@ function ReadLink({ item, className }: { item: FeedItem; className: string }) {
   );
 }
 
-/** The average color of an image, from a 1 × 1 copy of it. */
-async function averageColor(url: string): Promise<string | undefined> {
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1;
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(image, 0, 0, 1, 1);
-    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-    return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The average color of the story's cover, or the author's color while (or if) there is no image. */
-function useCoverColor(item: FeedItem, cover: string | undefined) {
-  const [color, setColor] = useState(item.cover_color);
-  useEffect(() => {
-    if (!cover) return setColor(item.cover_color);
-    let alive = true;
-    averageColor(cover).then((c) => alive && setColor(c ?? item.cover_color));
-    return () => {
-      alive = false;
-    };
-  }, [cover, item.cover_color]);
-  return color;
-}
-
 /**
  * The story of the day: the whole cover, never stretched, and the rest of
  * the banner in the cover's color, darkened so light letters always read.
  */
 function Banner({ item }: { item: FeedItem }) {
   const cover = useFeedCover(item);
-  const color = useCoverColor(item, cover);
+  const color = useCoverColor(item.cover_color, cover);
   const tag = tagOf(item);
   const total = minutesOf(item.total_words);
   // The author's synopsis; without one, how the next chapter begins.
@@ -350,19 +321,13 @@ function StoryCards({ items, shelves, onShelf }: { items: FeedItem[]; shelves: S
 /** The cover stays clean: title, author and what the story is about are on the card. */
 function StoryCard({ item }: { item: FeedItem }) {
   const cover = useFeedCover(item);
-  const color = useCoverColor(item, cover);
+  const color = useCoverColor(item.cover_color, cover);
   const tag = tagOf(item);
   const about = item.synopsis.trim() || item.next_excerpt;
   const minutes = minutesOf(item.total_words);
   return (
     <Link to={`/ler/${item.id}`} className="home-card">
-      <span className="home-book" aria-hidden="true">
-        <span className="home-book-solid">
-          <span className="home-book-back" style={{ background: `color-mix(in srgb, ${color} 60%, #14110d)` }} />
-          <span className="home-book-pages" />
-          <Cover story={{ title: item.title, genre: '', coverColor: item.cover_color }} imageUrl={cover} size="fill" />
-        </span>
-      </span>
+      <Book3D title={item.title} coverColor={item.cover_color} imageUrl={cover} backColor={color} />
       <span className="home-file">
         <span className="home-file-head">
           <span className="home-file-title">{item.title}</span>

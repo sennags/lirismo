@@ -181,48 +181,12 @@
 :root[data-tema='escuro'] .home-card {
   --card: #2a2824;
 }
-.home-book {
+.home-card .book3d {
+  --book-w: 128px;
   position: absolute;
   left: 0;
   top: 0;
   z-index: 1;
-  width: 128px;
-  height: 184px;
-  perspective: 900px;
-}
-.home-book-solid {
-  --thick: 26px;
-  display: block;
-  position: relative;
-  height: 100%;
-  transform-style: preserve-3d;
-  transform: rotateY(-30deg);
-  transition: transform 0.35s ease;
-}
-.home-book .cover {
-  position: absolute;
-  inset: 0;
-  border-radius: 3px;
-  box-shadow: none;
-  transform: translateZ(calc(var(--thick) / 2));
-}
-.home-book-back {
-  position: absolute;
-  inset: 0;
-  border-radius: 3px;
-  box-shadow: 0 0 22px 4px var(--shadow-tint);
-  transform: translateZ(calc(var(--thick) / -2));
-}
-.home-book-pages {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  right: calc(var(--thick) / -2 + 4px);
-  width: var(--thick);
-  background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 25% 80%, rgba(0, 0, 0, 0.25)),
-    repeating-linear-gradient(90deg, #efe6d2 0 1.5px, #cbbfa5 1.5px 2.5px);
-  transform: rotateY(90deg);
 }
 .home-file {
   flex: 1;
@@ -233,10 +197,6 @@
   background: var(--card);
   box-shadow: 0 4px 14px -8px var(--shadow-tint);
   transition: transform 0.35s ease;
-}
-.home-card:hover .home-book-solid,
-.home-card:focus-visible .home-book-solid {
-  transform: rotateY(-46deg) translateY(-4px);
 }
 .home-card:hover .home-file,
 .home-card:focus-visible .home-file {
@@ -312,7 +272,6 @@
   color: var(--danger);
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-book-solid,
   .home-file {
     transition: none;
   }

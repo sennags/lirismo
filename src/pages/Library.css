@@ -72,50 +72,6 @@
   color: var(--ink-4);
 }
 
-.welcome {
-  padding: 56px 24px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-.welcome h1 {
-  font-size: 36px;
-}
-.welcome p {
-  margin: 0 0 12px;
-  max-width: 440px;
-  color: var(--ink-3);
-}
-
-/* Continue card */
-.continue {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 28px;
-  padding: 28px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
-  border-radius: 16px;
-}
-.continue-text {
-  flex: 1 1 280px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.continue-text h1 {
-  font-size: 36px;
-  line-height: 1.1;
-}
-.continue-text p {
-  margin: 0;
-  color: var(--ink-2);
-}
-
 /* Covers */
 .cover {
   display: flex;
@@ -170,103 +126,6 @@
   opacity: 0.85;
 }
 
-/* Shelves */
-.shelf {
-  margin-top: 56px;
-}
-.shelf-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-.shelf-head h2 {
-  font-size: 26px;
-}
-.shelf-head span {
-  color: var(--ink-4);
-  font-size: 14px;
-}
-.shelf-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 28px 28px;
-  padding: 0 20px;
-}
-/* Each book stands on its own piece of board; neighbours join into one shelf. */
-.book-stand {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  padding-bottom: 12px;
-}
-.book-stand::after {
-  content: '';
-  position: absolute;
-  left: -15px;
-  right: -15px;
-  bottom: 0;
-  height: 12px;
-  background: var(--shelf);
-  box-shadow: 0 1px 0 var(--shelf-edge), 0 12px 18px -10px var(--shadow-tint);
-  z-index: 0;
-}
-.book-stand > * {
-  position: relative;
-  z-index: 1;
-}
-
-.book {
-  width: 132px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: inherit;
-  text-decoration: none;
-  border-radius: 6px;
-}
-.book .cover {
-  transition: transform 0.15s ease;
-}
-.book:hover .cover {
-  transform: translateY(-4px);
-}
-.book-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.book-title {
-  font-weight: 500;
-  font-size: 14px;
-}
-.book-sub {
-  font-size: 13px;
-  color: var(--ink-4);
-}
-
-.book-new {
-  width: 132px;
-  height: 190px;
-  border: 1.5px dashed var(--line-strong);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ink-4);
-  font-size: 14px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.book-new:hover {
-  background: var(--surface);
-  color: var(--ink);
-}
-
 @media (max-width: 640px) {
   .library-header {
     padding: 16px;
@@ -285,72 +144,269 @@
   .library-main {
     padding: 20px 16px 64px;
   }
-  .continue {
-    padding: 16px;
-    gap: 16px;
-  }
-  .continue .btn {
-    width: 100%;
-  }
-  .continue-text h1 {
-    font-size: 26px;
-  }
-  .shelf {
-    margin-top: 36px;
-  }
-  .shelf-head h2 {
-    font-size: 21px;
-  }
-  .shelf-row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 0 4px 4px;
-    gap: 16px;
-    scroll-snap-type: x proximity;
-  }
-  .book-stand::after {
-    left: -9px;
-    right: -9px;
-  }
-  .book,
-  .book-new {
-    width: 96px;
-    flex: none;
-    scroll-snap-align: start;
-  }
-  .book .cover {
-    width: 96px;
-    height: 138px;
-    padding: 12px 10px 10px 16px;
-  }
-  .book .cover-title {
-    font-size: 14px;
-  }
-  .book-new {
-    height: 138px;
-  }
-  .book-sub {
-    font-size: 12px;
-  }
 }
 
-.continue-threads {
-  align-self: flex-start;
-  display: inline-flex;
+/*
+ * The library itself, on a wall in the color of the last story written
+ * (src/styles/wall.css).
+ */
+.wall-main {
+  --side: clamp(20px, 5vw, 64px);
+  max-width: 1288px;
+  margin: 0 auto;
+  padding: 44px var(--side) 56px;
+}
+.nowrap {
+  white-space: nowrap;
+}
+
+/* How the last chapter ends, and the button that goes back to it */
+.resume {
+  max-width: 1100px;
+  margin-bottom: 58px;
+}
+.resume-line {
+  margin: 0;
+  font-family: var(--serif-text);
+  font-size: clamp(28px, 4.1vw, 54px);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.resume-line.is-long {
+  font-size: clamp(24px, 3vw, 40px);
+  line-height: 1.28;
+}
+.resume-note {
+  max-width: 36em;
+  margin: 18px 0 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--wall-ink-2);
+}
+.resume-foot {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  font-size: 14px;
-  color: var(--ink-3);
+  gap: 10px 22px;
+  margin-top: 26px;
+  color: var(--wall-ink-2);
+}
+
+.shelf-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(280px, 100%);
+  height: 44px;
+  margin: 0 0 34px auto;
+  border-bottom: 1.5px solid var(--wall-ink-2);
+  color: var(--wall-ink-2);
+}
+.shelf-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--wall-ink);
+  /* The browser's own × to clear it has to show on the wall. */
+  color-scheme: dark;
+}
+.shelf-search input::placeholder {
+  color: var(--wall-ink-2);
+}
+.shelf-search:focus-within {
+  border-color: var(--thread);
+}
+.shelf-none {
+  margin: 0;
+  font-size: 17px;
+}
+
+/*
+ * The shelves. Each book draws the board under it across the whole window,
+ * behind everything: however the books wrap, every row stands on a board.
+ */
+.shelves {
+  --book-w: 150px;
+  --book-turn: -24deg;
+  --board-top: calc(var(--book-w) * 1.4375 - 1px);
+  isolation: isolate;
+}
+.shelf {
+  position: relative;
+}
+.shelf-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px 30px;
+}
+.shelf-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 44px clamp(34px, 6vw, 72px);
+  margin-top: 44px;
+}
+.shelf-pair:empty {
+  display: none;
+}
+.shelf-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--book-w);
+  color: inherit;
   text-decoration: none;
 }
-.continue-threads:hover {
-  color: var(--ink);
-  text-decoration: underline;
+.shelf-slot::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: var(--board-top);
+  left: -100vw;
+  width: 200vw;
+  height: 34px;
+  /* Opaque down to the shadow: many boards on top of each other look like one. */
+  background: linear-gradient(var(--board-edge) 0 5px, var(--board) 5px 24px, var(--board-shade) 24px, var(--wall));
 }
-.continue-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--brass);
+.shelf-slot:focus-visible {
+  outline-color: var(--thread);
+  outline-offset: 6px;
+}
+.shelf-slot .cover-title {
+  font-family: var(--serif-title);
+  font-weight: 500;
+}
+.shelf-title {
+  margin-top: 34px;
+  font-family: var(--serif-title);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.shelf-length {
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--wall-ink-2);
+}
+
+/* Brass plate screwed to the board */
+.shelf-plate {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--board-top) + 5px);
+  left: 0;
+  height: 19px;
+  padding: 0 10px;
+  border-radius: 2px;
+  background: linear-gradient(#e3bd77, #c1954a);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  color: #2a1d07;
+  font-family: var(--serif-title);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 17px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.shelf-plate span {
+  margin-left: 3px;
+  font-weight: 400;
+}
+
+/* The book still to be written */
+.shelf-new {
+  width: 100%;
+  height: calc(var(--book-w) * 1.4375);
+  /* Room for the board, as the titles leave under the other books. */
+  margin-bottom: 34px;
+  padding: calc(var(--book-w) * 0.13) calc(var(--book-w) * 0.12);
+  border: 1.5px solid rgba(244, 236, 219, 0.5);
+  border-radius: 3px;
+  background: rgba(244, 236, 219, 0.07);
+  color: var(--wall-ink);
+  font-family: var(--serif-title);
+  font-size: calc(var(--book-w) * 0.147);
+  font-weight: 500;
+  line-height: 1.12;
+  text-align: left;
+  display: flex;
+  cursor: pointer;
+  transition: background-color 0.25s, transform 0.25s;
+}
+.shelf-new:hover {
+  background: rgba(244, 236, 219, 0.17);
+  transform: translateY(-6px);
+}
+.shelf-new:focus-visible {
+  outline-color: var(--thread);
+  outline-offset: 4px;
+}
+
+.wall-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin-top: 60px;
+  font-size: 14px;
+}
+.wall-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--wall-ink-2);
+  text-decoration: none;
+}
+.wall-foot a:hover {
+  color: var(--wall-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wall-foot a:focus-visible {
+  outline-color: var(--thread);
+}
+
+@media (min-width: 1101px) {
+  .shelf.is-escrita {
+    --book-w: 176px;
+    --board-top: calc(var(--book-w) * 1.4375 - 1px);
+  }
+}
+@media (max-width: 760px) {
+  .wall-main {
+    padding-top: 22px;
+    padding-bottom: 40px;
+  }
+  .resume {
+    margin-bottom: 42px;
+  }
+  /* Three books across a phone. */
+  .shelves {
+    --book-w: clamp(88px, calc((100vw - 84px) / 3), 132px);
+  }
+  .shelf-row {
+    gap: 32px 16px;
+  }
+  .shelf-pair {
+    gap: 34px 16px;
+    margin-top: 34px;
+  }
+  .shelf-title {
+    font-size: 16px;
+  }
+  .shelf-length {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .shelf-search {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelf-new {
+    transition: none;
+  }
 }

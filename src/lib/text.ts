@@ -12,6 +12,30 @@ export function countWords(doc: JSONContent): number {
   return words ? words.length : 0;
 }
 
+/** A sentence shorter than this says little alone: the one before it comes along. */
+const SHORT_SENTENCE = 30;
+const MAX_SENTENCE = 140;
+
+/** How a chapter ends: its last sentence, cut at the start when it is a long one. Empty for a blank chapter. */
+export function lastSentence(doc: JSONContent): string {
+  const lines = plainText(doc).split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
+  // Skips blank lines and scene breaks such as "* * *".
+  const line = lines.findLast((l) => /[\p{L}\p{N}]/u.test(l));
+  if (!line) return '';
+  const sentences = line.match(/.+?(?:[.!?…]+["”»'’)]*(?=\s|$)|$)\s*/gu) ?? [line];
+  let end = sentences.pop()!;
+  // Neither a bare "Sim." nor the "— disse ela." of a line of dialogue.
+  while (sentences.length && (end.trim().length < SHORT_SENTENCE || /^[—–-]?\s*\p{Ll}/u.test(end))) {
+    const longer = sentences.pop() + end;
+    if (longer.trim().length > MAX_SENTENCE) break;
+    end = longer;
+  }
+  end = end.trim();
+  if (end.length <= MAX_SENTENCE) return end;
+  const tail = end.slice(-MAX_SENTENCE);
+  return `…${tail.slice(tail.indexOf(' ') + 1)}`;
+}
+
 const nf = new Intl.NumberFormat('pt-BR');
 export const formatNumber = (n: number) => nf.format(n);
 

@@ -31,6 +31,9 @@
 @import '@fontsource/instrument-sans/400.css';
 @import '@fontsource/instrument-sans/500.css';
 @import '@fontsource/instrument-sans/600.css';
+/* The logo's lettering, titles and labels on the wall. */
+@import '@fontsource-variable/texturina/opsz.css';
+@import './wall.css';
 
 :root {
   --paper: #fffdf8;
@@ -81,6 +84,7 @@
 
   --serif-display: 'Newsreader Variable', Georgia, serif;
   --serif-text: 'Literata Variable', Georgia, serif;
+  --serif-title: 'Texturina Variable', Georgia, serif;
   --sans: 'Instrument Sans', system-ui, sans-serif;
   --book-text: 'Literata', Georgia, serif;
   --book-display: 'Newsreader', Georgia, serif;
