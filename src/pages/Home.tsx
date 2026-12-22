@@ -6,7 +6,7 @@ import { Book3D } from '../components/Book3D';
 import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
 import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
-import { chapterLabel, lastSentence, plural } from '../lib/text';
+import { chapterLabel, plural } from '../lib/text';
 import { minutesOf, useReadingProgress } from '../lib/reading';
 import {
   getFeatured,
@@ -33,7 +33,7 @@ let lastShelves: Shelf[] = [];
 
 /**
  * The Home: the story of the day on a wall in its cover's color; below it,
- * the sentence where the author stopped writing (or an invitation to start),
+ * the story the author was writing (or an invitation to start),
  * the cabinet that filters by collection, and the community's
  * stories, each a book with its library card, newest chapter first. Stories
  * come a page at a time ("Carregar mais").
@@ -185,7 +185,7 @@ export function Home() {
 /** Stands in for the story of the day while there is none. */
 const NO_STORY = { cover_path: null, cover_thumb: null };
 
-/** Where the author stopped writing; without a story, an invitation to start one. */
+/** The story the author was writing, by its synopsis; without a story, an invitation to start one. */
 function Writing({ signedIn }: { signedIn: boolean }) {
   const recent = useLiveQuery(async () => {
     const stories = (await db.stories.orderBy('updatedAt').reverse().toArray()).filter((s) => !isInTrash(s));
@@ -197,15 +197,16 @@ function Writing({ signedIn }: { signedIn: boolean }) {
   const { story, chapter } = recent;
 
   if (story && chapter) {
-    const sentence = lastSentence(chapter.content);
+    // Without a synopsis, the story's title takes its place.
+    const synopsis = story.synopsis.trim();
     const title = chapter.title.trim();
     const label = chapterLabel(chapter.order);
-    const where = title ? `em “${title}”` : `no ${label.toLowerCase()}`;
+    const where = (title ? `em “${title}”` : `no ${label.toLowerCase()}`) + (synopsis && `, de ${story.title}`);
     return (
       <Link to={`/historia/${story.id}/capitulo/${chapter.id}`} className="home-writing">
-        <span className="home-writing-line">{sentence || title || label}</span>
+        <span className="home-writing-line">{synopsis || story.title}</span>
         <span className="home-writing-where">
-          {sentence ? `Você parou aqui, ${where}, de ${story.title}` : `Uma folha em branco espera você em ${story.title}`}
+          {chapter.wordCount ? `Você parou ${where}` : `Uma folha em branco espera você ${where}`}
         </span>
       </Link>
     );

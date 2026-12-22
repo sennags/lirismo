@@ -9,7 +9,7 @@ import { StoryDialog } from '../components/StoryDialog';
 import { TopBar } from '../components/TopBar';
 import { OldAddressNotice } from '../components/OldAddressNotice';
 import { useStoryColor } from '../lib/coverColor';
-import { chapterLabel, chapterName, lastSentence, plural, relativeTime } from '../lib/text';
+import { chapterLabel, chapterName, plural, relativeTime } from '../lib/text';
 import './Library.css';
 
 /** With fewer stories than this, the whole shelf is in sight and needs no search. */
@@ -119,20 +119,28 @@ export function Library() {
   );
 }
 
-/** How the last chapter the author touched ends, and the way back to it. */
+/** The last story the author touched: its book, what it is about, and the way back to the chapter. */
 function Resume({ story, chapter }: { story: Story; chapter: Chapter }) {
-  const sentence = lastSentence(chapter.content);
-  const where = [story.title, sentence && chapterName(chapter.order, chapter.title), relativeTime(story.updatedAt)];
+  const cover = useCoverUrl(story.coverImage);
+  const color = useStoryColor(story) ?? story.coverColor;
+  const synopsis = story.synopsis.trim();
+  const name = chapterName(chapter.order, chapter.title) || chapterLabel(chapter.order);
+  // Without a synopsis, the title takes its place.
+  const where = [synopsis && story.title, name, relativeTime(story.updatedAt)];
   return (
-    <section className="resume" aria-label="Continuar escrevendo">
-      <p className={`resume-line ${sentence.length > 90 ? 'is-long' : ''}`}>
-        {sentence || chapterName(chapter.order, chapter.title) || chapterLabel(chapter.order)}
-      </p>
-      <div className="resume-foot">
-        <Link className="wall-btn" to={`/historia/${story.id}/capitulo/${chapter.id}`}>
-          {sentence ? 'Continuar daqui' : 'Começar a escrever'}
-        </Link>
-        <span>{where.filter(Boolean).join(' · ')}</span>
+    <section className="resume has-book" aria-label="Continuar escrevendo">
+      {/* The same book is on the shelf below, with its title. */}
+      <Link to={`/historia/${story.id}`} className="resume-book" tabIndex={-1} aria-hidden="true">
+        <Book3D title={story.title} genre={story.genre} coverColor={story.coverColor} imageUrl={cover} backColor={color} />
+      </Link>
+      <div className="resume-body">
+        <p className={`resume-line ${synopsis.length > 140 ? 'is-long' : ''}`}>{synopsis || story.title}</p>
+        <div className="resume-foot">
+          <Link className="wall-btn" to={`/historia/${story.id}/capitulo/${chapter.id}`}>
+            {chapter.wordCount ? 'Continuar escrevendo' : 'Começar a escrever'}
+          </Link>
+          <span>{where.filter(Boolean).join(' · ')}</span>
+        </div>
       </div>
     </section>
   );
