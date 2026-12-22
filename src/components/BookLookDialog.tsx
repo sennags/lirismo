@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { db, setChapterBanner, type Chapter, type Story } from '../db';
 import { BOOK_FONTS, sheetLook, TITLE_STYLES, type BookFont, type TitleStyle } from '../lib/bookLook';
-import { cutBanner, type Crop } from '../lib/image';
+import { BANNER_HEIGHT, BANNER_WIDTH, cutBanner, type Crop } from '../lib/image';
 import { chapterName } from '../lib/text';
 import { ask, tell } from './Ask';
 import { useBannerUrl } from './Cover';
@@ -104,9 +104,10 @@ function ChapterImage({ chapter }: { chapter: Chapter }) {
     <section className="look-image" aria-labelledby="look-image-title">
       <h3 className="field-label" id="look-image-title">Imagem deste capítulo</h3>
       <p className="look-note">Opcional: uma faixa no alto da primeira página de “{chapterName(chapter.order, chapter.title)}”.</p>
+      <p className="look-note" id="look-image-hint">JPG, PNG ou WebP, até 15 MB. Tamanho ideal: {BANNER_WIDTH} × {BANNER_HEIGHT} px.</p>
       {url && <img className="look-banner" src={url} alt="Imagem do capítulo" />}
       <div className="look-actions">
-        <button className="btn btn-outline" disabled={busy} onClick={() => input.current?.click()}>
+        <button className="btn btn-outline" aria-describedby="look-image-hint" disabled={busy} onClick={() => input.current?.click()}>
           <Icon name="image" size={16} />
           {busy ? 'Salvando…' : chapter.bannerId ? 'Trocar imagem' : 'Escolher imagem'}
         </button>
