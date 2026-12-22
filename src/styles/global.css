@@ -52,6 +52,9 @@
   --brass: #a5793a;
   --brass-soft: #f1e3c4;
   --brass-line: #c9a25e;
+  /* The logo keeps its own colors: --accent and --brass get lighter in the dark themes. */
+  --logo-green: #2f4a3f;
+  --logo-quill: #a5793a;
   --danger: #8e2f2a;
   --shelf: #cdbb9c;
   --shelf-edge: #b49f7c;
@@ -112,6 +115,8 @@
   --kind-conflito: #e0857b;
   --kind-acontecimento: #8fa8d0;
   --kind-objeto: #b49ccf;
+  /* Same hue as the light theme, only light enough to be seen on the dark ground (3:1). */
+  --logo-green: #56856f;
   --shadow-pop: 0 16px 32px -16px rgba(0, 0, 0, 0.8);
   color-scheme: dark;
 }
