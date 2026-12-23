@@ -18,6 +18,7 @@ import {
   subscribeAccount,
   unsentChanges,
 } from '../sync/engine';
+import { takeFromStash } from '../sync/stash';
 
 export const useAccount = () => useSyncExternalStore(subscribeAccount, getAccountState);
 
@@ -419,6 +420,7 @@ export function DeleteAccountDialog({ email, onClose }: { email: string; onClose
       danger: true,
     });
     if (erase) await eraseLocal();
+    await takeFromStash();
   }
 
   return (

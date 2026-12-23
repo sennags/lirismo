@@ -1,12 +1,13 @@
 import Dexie, { type Table } from 'dexie';
 import type { AuthError, Session, SupabaseClient } from '@supabase/supabase-js';
 import { db, purgeTrash, type Chapter, type Story } from '../db';
-import { ask, tell } from '../components/Ask';
+import { tell } from '../components/Ask';
 import { blobHash, COVER_MAX_BYTES, shrinkCover } from '../lib/image';
 import { chapterName, plural } from '../lib/text';
 import { markFromSync, onLocalChanges, SYNCED_TABLES, type ChangeKey, type SyncedTable } from './middleware';
 import { recoveryClient, refused, supabase } from './supabase';
 import { loadPowers, noteCover, recheckCovers, refreshCovers, type Powers } from './community';
+import { dropKnownStories, setAside, stable, takeFromStash, withoutCover } from './stash';
 import { forgetPhoto, loadHandle, profileFrom, type Profile } from './profile';
 
 /*
@@ -546,24 +547,6 @@ async function pushDeletions() {
 
 /* ---------- Pull ---------- */
 
-/** JSON with sorted keys: the server (jsonb) does not keep the key order. */
-function stable(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value)
-      .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stable((value as Record<string, unknown>)[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function withoutCover(record: Record<string, unknown>) {
-  const { coverImage: _i, coverPath: _p, coverHash: _h, coverOnlyHere: _o, bannerImage: _b, ...rest } = record;
-  return rest;
-}
-
 /**
  * The cover for a story coming from the server. `same` means the local story
  * already has that image (or neither has one), so it need not be replaced.
@@ -834,6 +817,7 @@ async function syncOnce(force: boolean) {
     await fetchCovers(force);
     await refreshCovers(linkedUser, await waitingStories(), await coversLeftOut());
     await fetchBanners();
+    await dropKnownStories();
     setState({ status: fullAt ? 'full' : 'synced', lastSync: Date.now(), ...(await countPending()) });
     if (fullAt) warnFull();
     await warnLeftOut();
@@ -871,7 +855,7 @@ export function syncNow(force = false): Promise<void> {
 
 /**
  * First sync of an account in this browser: take everything from the
- * server, then send up the local records it did not have. The flag stays
+ * server, then send up what was written here since signing in. The flag stays
  * until the end, so an interrupted merge starts over on the next sync.
  */
 async function merge() {
@@ -953,33 +937,33 @@ async function handleSession(next: Session | null) {
   if (userId !== powersOwner) fetchPowers(userId);
   if (userId === handledUser) return;
   handledUser = userId;
-  if (!userId) return setState({ status: 'idle' });
+  if (!userId) {
+    // Left halfway (the page closed while signing out): the device's stories go back to its library.
+    if (!linkedUser) await takeFromStash();
+    return setState({ status: 'idle' });
+  }
 
-  if (linkedUser !== userId) {
-    // Stories left from another account (its session expired) are treated like any local stories.
-    if (linkedUser) await unlink();
-    const count = await db.stories.count();
-    if (count > 0) {
-      const ok = await ask({
-        title: 'Juntar à sua conta?',
-        message: (
-          <>
-            <p>
-              {count === 1 ? 'Juntar a história deste aparelho à sua conta?' : `Juntar as ${count} histórias deste aparelho à sua conta?`}
-            </p>
-            <p>Elas passam a ficar guardadas na nuvem e aparecem nos outros aparelhos em que você entrar. Em “Agora não”, você sai da conta e tudo continua só aqui.</p>
-          </>
-        ),
-        confirm: 'Juntar',
-        cancel: 'Agora não',
-      });
-      if (!ok) {
-        handledUser = undefined;
-        await supabase!.auth.signOut({ scope: 'local' });
-        return;
+  try {
+    // One tab at a time: signing in reaches every open tab.
+    await navigator.locks.request('lirismo-entrar', async () => {
+      if ((await getMeta<string>('userId')) === userId) {
+        linkedUser = userId;
+        return setState({ linked: true });
       }
-    }
-    await link(userId);
+      // The stories already here (written without an account, or left by another
+      // one) never enter this account by themselves: see stash.ts.
+      await unlink();
+      await setAside();
+      await link(userId);
+    });
+  } catch (err) {
+    console.warn('Preparar o aparelho para a conta falhou', err);
+    handledUser = undefined;
+    await supabase!.auth.signOut({ scope: 'local' });
+    return tell({
+      title: 'Não deu para entrar',
+      message: 'O navegador não conseguiu separar as histórias deste aparelho das da conta. Elas continuam aqui. Libere espaço no aparelho e tente de novo.',
+    });
   }
   syncNow();
 }
@@ -1112,11 +1096,21 @@ export async function eraseLocal() {
     .forEach((k) => localStorage.removeItem(k));
 }
 
-/** Signs out; without `keepCopy`, also erases this browser's stories. */
+/** Brings the stories set aside when signing in to the account. False when the account could not be read first. */
+export async function bringStashedStories(): Promise<boolean> {
+  // Only after reading the account is it known what is already there.
+  if (!pulledOnce) await syncNow(true);
+  if (!pulledOnce || !linkedUser) return false;
+  await takeFromStash();
+  return true;
+}
+
+/** Signs out; without `keepCopy`, also erases this browser's stories. The ones set aside come back. */
 export async function signOut(keepCopy: boolean) {
   await unlink();
   forgetPhoto();
   if (!keepCopy) await eraseLocal();
+  await takeFromStash();
   handledUser = null;
   await supabase?.auth.signOut({ scope: 'local' });
 }
@@ -1124,7 +1118,7 @@ export async function signOut(keepCopy: boolean) {
 /**
  * Deletes the account, its stories in the cloud and its covers (Edge Function
  * supabase/functions/excluir-conta), then signs out. This browser's copy stays
- * until eraseLocal().
+ * until eraseLocal(); then call takeFromStash().
  */
 export async function deleteAccount() {
   const { error } = await supabase!.functions.invoke('excluir-conta', { method: 'POST' });
