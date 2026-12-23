@@ -5,6 +5,7 @@ import { contentExtensions } from '../editor/extensions';
 import { layoutPages, measureSheet, refGeometry } from '../editor/layout';
 import { BANNER_H, BOOK } from './book';
 import { BOOK_FONTS, loadBookFont, openingLabel, sheetLook, type BookFont, type SheetLook } from './bookLook';
+import { save } from './download';
 import { faceKey, fontBytes, hasExtension, type Family } from './fonts';
 import { fileSafe } from './text';
 
@@ -14,14 +15,6 @@ import { fileSafe } from './text';
  * The PDF is drawn from the browser's own layout of each chapter, the same one
  * the editor shows, so lines and pages match the screen word for word.
  */
-
-function save(blob: Blob, name: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 type Color = [number, number, number];
 type Piece = { page: number; x: number; baseline: number; size: number; width?: number; text: string; face: string; color: Color; underline: boolean; strike: boolean };

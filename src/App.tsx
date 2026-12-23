@@ -13,6 +13,7 @@ import { Settings } from './pages/Settings';
 import { AskHost } from './components/Ask';
 import { NewPasswordDialog, useAccount } from './components/AccountDialogs';
 import { ChooseHandleDialog } from './components/HandleField';
+import { keepStorage } from './lib/persist';
 import { startSync } from './sync/engine';
 
 export function App() {
@@ -22,6 +23,7 @@ export function App() {
   // It also empties the trash of anything older than a week.
   useEffect(() => {
     startSync();
+    keepStorage();
   }, []);
 
   return (

@@ -1098,11 +1098,19 @@ export async function eraseLocal() {
 
 /** Brings the stories set aside when signing in to the account. False when the account could not be read first. */
 export async function bringStashedStories(): Promise<boolean> {
-  // Only after reading the account is it known what is already there.
-  if (!pulledOnce) await syncNow(true);
-  if (!pulledOnce || !linkedUser) return false;
+  if (!linkedUser || !(await accountRead())) return false;
   await takeFromStash();
   return true;
+}
+
+/**
+ * Whether stories from elsewhere can be put in the library. With an account,
+ * only after reading it is it known what is already there; without one, always.
+ */
+export async function accountRead(): Promise<boolean> {
+  if (!state.email) return true;
+  if (!pulledOnce) await syncNow(true);
+  return pulledOnce && !!linkedUser;
 }
 
 /** Signs out; without `keepCopy`, also erases this browser's stories. The ones set aside come back. */

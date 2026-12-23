@@ -10,6 +10,7 @@ import { statusText } from '../components/AccountMenu';
 import { DeleteAccountDialog, SignInDialog, SignOutDialog, useAccount } from '../components/AccountDialogs';
 import { tell } from '../components/Ask';
 import { PhotoCropDialog } from '../components/PhotoCropDialog';
+import { StoryFileRows } from '../components/StoryFileRows';
 import { HandleInput, useHandleForm } from '../components/HandleField';
 import { bringStashedStories, syncNow } from '../sync/engine';
 import { stashedStories } from '../sync/stash';
@@ -335,6 +336,7 @@ function AccountSection() {
           <p>Com uma conta, as suas histórias ficam guardadas na nuvem e abrem em qualquer aparelho.</p>
           <SignInButton />
         </div>
+        <StoryFileRows />
       </div>
     );
   }
@@ -358,6 +360,7 @@ function AccountSection() {
           <button className="wall-btn" disabled={account.status === 'syncing'} onClick={() => syncNow(true)}>Sincronizar agora</button>
         </div>
         <StashedStories />
+        <StoryFileRows />
         <div>
           <div>
             <h2>Sair da conta</h2>

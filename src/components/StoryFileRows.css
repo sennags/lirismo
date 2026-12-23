@@ -1,0 +1,42 @@
+.file-stories {
+  max-height: min(50vh, 420px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.file-stories li + li {
+  border-top: 1px solid var(--line);
+}
+.file-stories label {
+  display: flex;
+  gap: 12px;
+  padding: 12px 4px;
+  cursor: pointer;
+}
+.file-stories label:has(:disabled) {
+  cursor: default;
+}
+.file-stories input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.file-stories span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file-stories strong,
+.file-stories small {
+  display: block;
+}
+.file-stories strong {
+  font-weight: 600;
+}
+.file-stories small {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
