@@ -321,24 +321,78 @@ grant insert (publication_id, chapter_id, position, title, content, word_count, 
   update (publication_id, chapter_id, position, title, content, word_count, excerpt, source_updated_at, banner_path),
   delete on published_chapters to authenticated;
 
+-- Quem modera a comunidade: publica mesmo com a publicação fechada e tira do
+-- ar a história de qualquer pessoa, pela página dela. É pela conta, e não pelo
+-- @, que pode mudar de dono. Nenhuma conta lê nem grava aqui: só o painel do
+-- Supabase, no SQL Editor. Para dar o papel (para tirar, um delete):
+--   insert into private.moderators (user_id)
+--     select user_id from public.profiles where lower(handle) = lower('<@ sem o arroba>');
+create table if not exists private.moderators (
+  user_id uuid primary key references auth.users on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table private.moderators enable row level security;
+revoke all on private.moderators from public, anon, authenticated;
+
+-- Se todo mundo pode publicar, ou só quem modera. Uma linha só, que começa
+-- fechada; rodar este arquivo de novo não a muda. Para abrir a todos (e para
+-- fechar, com false), sem mexer no app:
+--   update private.community_settings set publish_open = true;
+create table if not exists private.community_settings (
+  only_row boolean primary key default true check (only_row),
+  publish_open boolean not null default false
+);
+insert into private.community_settings default values on conflict do nothing;
+alter table private.community_settings enable row level security;
+revoke all on private.community_settings from public, anon, authenticated;
+
+create or replace function private.is_moderator() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.moderators where user_id = (select auth.uid()));
+$$;
+revoke all on function private.is_moderator() from public, anon;
+grant execute on function private.is_moderator() to authenticated;
+
+create or replace function private.can_publish() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_moderator() or coalesce((select publish_open from private.community_settings), false);
+$$;
+revoke all on function private.can_publish() from public, anon;
+grant execute on function private.can_publish() to authenticated;
+
+-- O que quem chama pode fazer, para o app mostrar os botões certos. Quem
+-- decide de verdade são as regras abaixo.
+create or replace function public.community_powers() returns table (publish boolean, moderate boolean)
+language sql stable security definer set search_path = '' as $$
+  select private.can_publish(), private.is_moderator();
+$$;
+revoke all on function public.community_powers() from public;
+grant execute on function public.community_powers() to anon, authenticated;
+
+-- Com a publicação fechada, quem não modera não publica nem atualiza capítulo.
+-- Continua podendo tirar do ar o que é seu, e a capa publicada continua
+-- acompanhando a da história (por isso "mudar" em publications não muda).
 drop policy if exists "todos: ler" on publications;
 drop policy if exists "dono: publicar" on publications;
 drop policy if exists "dono: mudar" on publications;
 drop policy if exists "dono: tirar" on publications;
 create policy "todos: ler" on publications for select to anon, authenticated using (true);
-create policy "dono: publicar" on publications for insert to authenticated with check (user_id = (select auth.uid()));
+create policy "dono: publicar" on publications for insert to authenticated
+  with check (user_id = (select auth.uid()) and (select private.can_publish()));
 create policy "dono: mudar" on publications for update to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy "dono: tirar" on publications for delete to authenticated using (user_id = (select auth.uid()));
+create policy "dono: tirar" on publications for delete to authenticated
+  using (user_id = (select auth.uid()) or (select private.is_moderator()));
 
 drop policy if exists "todos: ler" on published_chapters;
 drop policy if exists "dono: publicar" on published_chapters;
 drop policy if exists "dono: mudar" on published_chapters;
 drop policy if exists "dono: tirar" on published_chapters;
 create policy "todos: ler" on published_chapters for select to anon, authenticated using (true);
-create policy "dono: publicar" on published_chapters for insert to authenticated with check (user_id = (select auth.uid()));
+create policy "dono: publicar" on published_chapters for insert to authenticated
+  with check (user_id = (select auth.uid()) and (select private.can_publish()));
 create policy "dono: mudar" on published_chapters for update to authenticated
-  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and (select private.can_publish()));
 create policy "dono: tirar" on published_chapters for delete to authenticated using (user_id = (select auth.uid()));
 
 -- O @ e a capa de quem publicou ficam visíveis para todos; o resto, não.

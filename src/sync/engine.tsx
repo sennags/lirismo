@@ -6,7 +6,7 @@ import { blobHash, COVER_MAX_BYTES, shrinkCover } from '../lib/image';
 import { chapterName, plural } from '../lib/text';
 import { markFromSync, onLocalChanges, SYNCED_TABLES, type ChangeKey, type SyncedTable } from './middleware';
 import { refused, supabase } from './supabase';
-import { noteCover, recheckCovers, refreshCovers } from './community';
+import { loadPowers, noteCover, recheckCovers, refreshCovers, type Powers } from './community';
 import { forgetPhoto, loadHandle, profileFrom, type Profile } from './profile';
 
 /*
@@ -64,6 +64,8 @@ export type AccountState = {
   profile?: Profile;
   /** The account's @: undefined while loading (or on failure), null when it has none yet. */
   handle?: string | null;
+  /** What this account (or a visitor) may do in the community: undefined while loading, null when it could not be checked. */
+  powers?: Powers | null;
   /** This browser's stories are tied to an account (even if the session expired). */
   linked: boolean;
   status: SyncStatus;
@@ -889,6 +891,23 @@ async function fetchHandle(userId: string | null) {
   }
 }
 
+/** Whose powers were asked for; undefined when nobody's were, or it failed. */
+let powersOwner: string | null | undefined;
+
+async function fetchPowers(userId: string | null) {
+  powersOwner = userId;
+  setState({ powers: undefined });
+  try {
+    const powers = await loadPowers();
+    if (powersOwner === userId) setState({ powers });
+  } catch (err) {
+    console.warn('Conferir quem pode publicar falhou', err);
+    if (powersOwner !== userId) return;
+    powersOwner = undefined;
+    setState({ powers: null });
+  }
+}
+
 /** After the author saved a new @. */
 export const setHandle = (handle: string) => setState({ handle });
 
@@ -897,6 +916,7 @@ async function handleSession(next: Session | null) {
   const userId = next?.user.id ?? null;
   setState({ email: next?.user.email ?? null, profile: next ? profileFrom(next.user) : undefined });
   if (userId !== handleOwner) fetchHandle(userId);
+  if (userId !== powersOwner) fetchPowers(userId);
   if (userId === handledUser) return;
   handledUser = userId;
   if (!userId) return setState({ status: 'idle' });
@@ -962,7 +982,10 @@ export async function startSync() {
   purge();
   setInterval(purge, HOUR);
   setInterval(() => syncNow(), 60 * 1000);
-  window.addEventListener('online', () => syncNow());
+  window.addEventListener('online', () => {
+    syncNow();
+    if (powersOwner === undefined) fetchPowers(session?.user.id ?? null);
+  });
   window.addEventListener('offline', () => state.linked && setState({ status: 'offline' }));
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncNow());
 

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
+import { useAccount } from '../components/AccountDialogs';
+import { ask, tell } from '../components/Ask';
 import { Cover, useCoverUrl } from '../components/Cover';
 import { Icon, type IconName } from '../components/Icon';
 import { Logo } from '../components/Logo';
@@ -15,6 +17,7 @@ import { setSettings, THEME_LABEL, useSettings, type Theme } from '../lib/settin
 import {
   getPublication,
   getPublishedChapter,
+  moderateStory,
   useCoverUpdates,
   usePublishedCover,
   type Publication,
@@ -60,7 +63,7 @@ export function Read() {
     : story === null && 'Esta história não está mais publicada, ou o endereço está errado.';
 
   if (!chapterId) {
-    if (story && !trouble) return <StoryPage key={story.publication.id} story={story} />;
+    if (story && !trouble) return <StoryPage key={story.publication.id} story={story} onTakenDown={() => setStory(null)} />;
     return (
       <Wall color={knownColor(pubId) ?? EMPTY_WALL}>
         {trouble && (
@@ -163,7 +166,7 @@ const reportLink = (p: Publication, chapter?: string) =>
   `mailto:contato@lirismo.com.br?subject=${encodeURIComponent(`Denúncia: ${p.title} (${p.id}${chapter ? `, capítulo ${chapter}` : ''})`)}`;
 
 /** The story as an open book: the cover on the left page; title, synopsis and contents on the right one. */
-function StoryPage({ story }: { story: Loaded }) {
+function StoryPage({ story, onTakenDown }: { story: Loaded; onTakenDown: () => void }) {
   const { publication: p, chapters } = story;
   const thumb = (p.cover_path && p.cover_thumb) || undefined;
   // The small cover shows at once, until the whole one arrives.
@@ -242,8 +245,49 @@ function StoryPage({ story }: { story: Loaded }) {
       </article>
       <p className="reader-report">
         Algo aqui não devia estar publicado? <a href={reportLink(p)}>Denunciar</a>
+        <Moderate publication={p} onTakenDown={onTakenDown} />
       </p>
     </Wall>
+  );
+}
+
+/** Takes someone else's story down; only moderators see it. For their own, there is the "Publicar" window. */
+function Moderate({ publication: p, onTakenDown }: { publication: Publication; onTakenDown: () => void }) {
+  const { powers, handle } = useAccount();
+  const [busy, setBusy] = useState(false);
+  if (!powers?.moderate || !handle || p.profiles?.handle === handle) return null;
+
+  async function takeDown() {
+    const ok = await ask({
+      title: 'Tirar esta história do ar?',
+      message: (
+        <p>
+          <strong>{p.title}</strong>{p.profiles && <>, de @{p.profiles.handle},</>} sai da comunidade com todos os capítulos. O texto continua
+          com quem escreveu, mas você não tem como pôr a história de volta.
+        </p>
+      ),
+      confirm: 'Tirar do ar',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await moderateStory(p.id);
+      onTakenDown();
+    } catch (err) {
+      console.error(err);
+      setBusy(false);
+      tell({ title: 'Não deu para tirar do ar', message: <p>A história continua publicada. Confira a internet e tente de novo.</p> });
+    }
+  }
+
+  return (
+    <>
+      {' · '}
+      <button type="button" disabled={busy} onClick={takeDown}>
+        {busy ? 'Tirando do ar…' : 'Tirar do ar (moderação)'}
+      </button>
+    </>
   );
 }
 

@@ -176,6 +176,30 @@ export async function listShelves(): Promise<Shelf[]> {
   return (data as Shelf[]).filter((s) => s.story_count > 0);
 }
 
+/* ---------- Who can do what ---------- */
+
+/**
+ * `publish`: may publish and update chapters (everyone, when the community is
+ * open; only moderators, when it is closed). `moderate`: may take anyone's
+ * story down. Only decides what to show: the server's rules decide the rest.
+ */
+export type Powers = { publish: boolean; moderate: boolean };
+
+export async function loadPowers(): Promise<Powers> {
+  const { data, error } = await supabase!.rpc('community_powers').single();
+  if (error) throw error;
+  return data as Powers;
+}
+
+/** A moderator takes someone else's story down. The images stop being public with it. */
+export async function moderateStory(publicationId: string) {
+  const { data, error } = await supabase!.from('publications').delete().eq('id', publicationId).select('id');
+  if (error) throw error;
+  if (data.length) return;
+  // Nothing deleted: already gone is fine, still there means the server said no.
+  if (await getPublication(publicationId)) throw new Error('Sem permissão para tirar do ar');
+}
+
 /* ---------- The author's side ---------- */
 
 export type MyPublication = { id: string; details: StoryDetails; chapters: Map<string, PublishedChapterInfo> };
