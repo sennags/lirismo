@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { AccountMenu } from './AccountMenu';
 import { LOGO_L, LOGO_QUILL, LOGO_SHAFT } from './Logo';
@@ -6,9 +7,10 @@ import './TopBar.css';
 /**
  * The top of the pages painted with a story's color (`.wall`). The foot of
  * the logo's L runs on as a thread under the whole bar and ends in the quill
- * that writes it. The L is the first letter of the name.
+ * that writes it. The L is the first letter of the name. A page can put its
+ * own buttons beside the account, as children.
  */
-export function TopBar() {
+export function TopBar({ children }: { children?: ReactNode }) {
   return (
     <header className="topbar">
       <Link to="/" className="topbar-mark" aria-label="Lirismo, início">
@@ -27,6 +29,7 @@ export function TopBar() {
       </nav>
 
       <div className="topbar-account">
+        {children}
         <AccountMenu />
       </div>
 

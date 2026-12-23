@@ -61,7 +61,12 @@ export function Library() {
 
   return (
     <div className="wall" style={{ '--wall-from': color } as CSSProperties}>
-      <TopBar />
+      <TopBar>
+        <Link to="/lixeira" className="icon-btn trash-link" aria-label={trashed ? `Lixeira, ${plural(trashed, 'história', 'histórias')}` : 'Lixeira'} title="Lixeira">
+          <Icon name="trash" size={20} stroke={1.8} />
+          {trashed > 0 && <span className="trash-count" aria-hidden="true">{trashed}</span>}
+        </Link>
+      </TopBar>
 
       <main className="wall-main">
         <h1 className="sr-only">Minha biblioteca</h1>
@@ -108,7 +113,6 @@ export function Library() {
         {q && !visible.length && <p className="shelf-none" role="status">Nenhuma história encontrada para “{query.trim()}”.</p>}
 
         <footer className="wall-foot">
-          <Link to="/lixeira">{trashed ? `Lixeira, ${plural(trashed, 'história', 'histórias')}` : 'Lixeira'}</Link>
           <a href="privacidade.html">Política de Privacidade</a>
           <a href="termos.html">Termos de Serviço</a>
         </footer>
