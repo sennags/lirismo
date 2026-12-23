@@ -1098,7 +1098,7 @@ export async function eraseLocal() {
 
 /** Brings the stories set aside when signing in to the account. False when the account could not be read first. */
 export async function bringStashedStories(): Promise<boolean> {
-  if (!linkedUser || !(await accountRead())) return false;
+  if (!(await accountRead()) || !linkedUser) return false;
   await takeFromStash();
   return true;
 }
@@ -1111,6 +1111,8 @@ export async function bringStashedStories(): Promise<boolean> {
  */
 export async function accountRead(): Promise<boolean> {
   if (!state.email && !linkedUser) return true;
+  // The page may have just opened, and still be getting the device ready for the account.
+  if (!linkedUser) await navigator.locks.request('lirismo-entrar', () => {});
   const asked = Date.now();
   await syncNow(true);
   return !!linkedUser && (state.lastSync ?? 0) >= asked;

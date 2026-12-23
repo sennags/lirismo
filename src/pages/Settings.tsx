@@ -26,7 +26,8 @@ type Section = 'perfil' | 'aparencia' | 'conta';
 const SECTIONS: { id: Section; label: string; account?: boolean }[] = [
   { id: 'perfil', label: 'Perfil', account: true },
   { id: 'aparencia', label: 'Aparência' },
-  { id: 'conta', label: 'Conta', account: true },
+  // Without accounts (a preview of the site), the stories' file is still there.
+  { id: 'conta', label: 'Conta' },
 ];
 
 /**
@@ -332,10 +333,12 @@ function AccountSection() {
   if (!account.email) {
     return (
       <div className="account-rows">
-        <div>
-          <p>Com uma conta, as suas histórias ficam guardadas na nuvem e abrem em qualquer aparelho.</p>
-          <SignInButton />
-        </div>
+        {account.configured && (
+          <div>
+            <p>Com uma conta, as suas histórias ficam guardadas na nuvem e abrem em qualquer aparelho.</p>
+            <SignInButton />
+          </div>
+        )}
         <StoryFileRows />
       </div>
     );
