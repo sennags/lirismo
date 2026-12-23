@@ -18,7 +18,9 @@ import { forgetPhoto, loadHandle, profileFrom, type Profile } from './profile';
  *   when it no longer exists. The server keeps whatever arrives last.
  * - Pulling fetches rows with a rev above the last one seen and applies
  *   them, except records that still have a local change waiting to go up.
- * - Cover images go to Storage (bucket `covers`); the row keeps only the path.
+ * - Cover images go to Storage (bucket `covers`); the row keeps the path and
+ *   the image's hash. A new cover that could not be downloaded is noted, and
+ *   tried again, without the old one going back up meanwhile.
  *   Chapter images too, and the row keeps only the image's id.
  * - What the server will never take (a record over its size limit, a cover
  *   past the account's covers) is set aside, so the rest keeps going up.
@@ -28,6 +30,8 @@ type OutboxItem = { key: string; kind: SyncedTable; id: string; stamp: string };
 type Meta = { key: string; value: unknown };
 /** The image Storage has for a story, or for a chapter (`cap-{chapterId}`, its `hash` being the bannerId). */
 type CoverCache = { storyId: string; hash: string };
+/** A cover (`hash`) still to be downloaded; `had` is the one this device shows meanwhile ('' for none). */
+type MissingCover = { storyId: string; hash: string; had: string };
 /** A record the server refused for its size; `bytes` is how big it was then. */
 type HeldItem = { key: string; kind: SyncedTable; id: string; bytes: number };
 
@@ -206,14 +210,62 @@ async function queueOldCovers() {
 /** Covers left out during this page load, to tell the author once. */
 const newlyLeftOut = new Set<string>();
 
+/** The hash of a story's cover on this device; '' when it has none. */
+const hashOf = async (cover: Blob | undefined) => (cover ? blobHash(cover) : '');
+
+/** The cover each story has in the account now; '' for none. Left out: stories the account does not have, or whose cover stayed on some device. */
+async function accountCovers(storyIds: string[]) {
+  if (!storyIds.length) return new Map<string, string>();
+  const { data, error } = await supabase!
+    .from('records')
+    .select('id, hash:data->>coverHash, only_here:data->>coverOnlyHere')
+    .eq('user_id', linkedUser!)
+    .eq('kind', 'stories')
+    .eq('deleted', false)
+    .in('id', storyIds);
+  if (error) throw error;
+  const rows = data as { id: string; hash: string | null; only_here: string | null }[];
+  return new Map(rows.filter((r) => !r.only_here).map((r) => [r.id, r.hash ?? '']));
+}
+
+/** Covers to be downloaded are kept in `meta`, one key per story. */
+const MISSING_COVER = 'missingCover:';
+const missingCover = (storyId: string) => getMeta<MissingCover>(MISSING_COVER + storyId);
+const foundCover = (storyId: string) => syncDb.meta.delete(MISSING_COVER + storyId);
+
+/** Notes that the account's cover for this story is `hash`, and this device does not have it yet. */
+async function missCover(storyId: string, hash: string, had: string) {
+  await syncDb.covers.put({ storyId, hash });
+  await setMeta(MISSING_COVER + storyId, { storyId, hash, had } satisfies MissingCover);
+}
+
 /**
  * The story as stored on the server: the image goes to Storage, the row keeps
  * its path. A cover Storage refuses stays here, and `coverOnlyHere` tells the
  * other devices to keep whatever cover they have.
+ *
+ * Another edit of the story must not bring back an old cover: when the author
+ * did not change it here, the one in the account (`inAccount`) stays there.
  */
-async function storyToWire(local: Story) {
+async function storyToWire(local: Story, inAccount: string | undefined) {
   const story = withoutCover({ ...local }) as Omit<Story, 'coverImage'>;
   let coverImage = local.coverImage;
+  const here = await hashOf(coverImage);
+  const known = (await syncDb.covers.get(story.id))?.hash ?? '';
+  const missing = await missingCover(story.id);
+  if (here === (missing ? missing.had : known)) {
+    const theirs = inAccount ?? known;
+    if (theirs !== here) {
+      await leaveCoverOut(story.id, false);
+      // Taken off on another device: the next pull takes it off here too.
+      if (!theirs) return story;
+      await missCover(story.id, theirs, here);
+      return { ...story, coverPath: coverPath(story.id), coverHash: theirs };
+    }
+    if (here) await syncDb.covers.put({ storyId: story.id, hash: here });
+  }
+  // The author chose another cover here, or this one is already right.
+  await foundCover(story.id);
   if (!coverImage) {
     await leaveCoverOut(story.id, false);
     await removeCover(story.id);
@@ -224,7 +276,8 @@ async function storyToWire(local: Story) {
   if ((await syncDb.covers.get(story.id))?.hash !== hash) {
     const { error } = await supabase!.storage
       .from('covers')
-      .upload(coverPath(story.id), coverImage, { upsert: true, contentType: coverImage.type || undefined });
+      // Same address for every cover: the CDN has to ask whether it changed.
+      .upload(coverPath(story.id), coverImage, { upsert: true, contentType: coverImage.type || undefined, cacheControl: '0' });
     if (error && !refused(error)) throw error;
     if (error) {
       if (!(await coversLeftOut()).includes(story.id)) newlyLeftOut.add(story.id);
@@ -288,6 +341,71 @@ async function fetchBanners() {
   }
 }
 
+/** How long a download may take before the sync goes on without it. */
+const COVER_TIMEOUT = 30_000;
+
+/**
+ * Downloads a story's cover from the account. `cover` is the one with that
+ * hash; `other`, a different file: the CDN may hold on to the old one for a
+ * while. Neither when it failed.
+ */
+async function downloadCover(storyId: string, hash: string): Promise<{ cover?: Blob; other?: Blob }> {
+  try {
+    // Same address for every cover, and an old one may be in the browser's cache: always a new nonce.
+    const { data: blob } = await supabase!.storage
+      .from('covers')
+      .download(coverPath(storyId), { cacheNonce: `${hash}-${Date.now()}` }, { signal: AbortSignal.timeout(COVER_TIMEOUT) });
+    if (!blob) return {};
+    return (await blobHash(blob)) === hash ? { cover: blob } : { other: blob };
+  } catch {
+    return {};
+  }
+}
+
+/** When each missing cover may be tried again: about a minute after the first failure, then less and less often. */
+const coverRetries = new Map<string, { hash: string; tries: number; at: number }>();
+const COVER_RETRY = 50_000;
+const COVER_RETRY_MAX = 30 * 60_000;
+
+function retryCoverLater(storyId: string, hash: string) {
+  const last = coverRetries.get(storyId);
+  const tries = last?.hash === hash ? last.tries + 1 : 0;
+  coverRetries.set(storyId, { hash, tries, at: Date.now() + Math.min(COVER_RETRY * 2 ** tries, COVER_RETRY_MAX) });
+}
+
+/** Tries again the covers that could not be downloaded; `force` (the author asked) does not wait. */
+async function fetchCovers(force: boolean) {
+  const missing = (await syncDb.meta.where('key').startsWith(MISSING_COVER).toArray()).map((m) => m.value as MissingCover);
+  for (const { storyId, hash, had } of missing) {
+    const retry = coverRetries.get(storyId);
+    if (!force && retry?.hash === hash && Date.now() < retry.at) continue;
+    const story = await db.stories.get(storyId);
+    if (!story) {
+      await foundCover(storyId);
+      continue;
+    }
+    // The author chose another one here: it goes up, and storyToWire forgets this one.
+    if ((await hashOf(story.coverImage)) !== had) continue;
+    const { cover } = await downloadCover(storyId, hash);
+    if (!cover) {
+      retryCoverLater(storyId, hash);
+      continue;
+    }
+    const placed = await db.transaction('rw', db.stories, async (tx) => {
+      markFromSync(tx.idbtrans);
+      const current = await db.stories.get(storyId);
+      if (!current || current.coverImage?.size !== story.coverImage?.size) return false;
+      await db.stories.update(storyId, { coverImage: cover });
+      return true;
+    });
+    if (!placed) continue;
+    await foundCover(storyId);
+    coverRetries.delete(storyId);
+    // The published copy may have been waiting for it.
+    recheckCovers();
+  }
+}
+
 /* ---------- Push ---------- */
 
 const MAX_BATCH_BYTES = 1_000_000;
@@ -332,13 +450,14 @@ async function push() {
   for (let round = 0; round < 50; round++) {
     const items = await syncDb.outbox.limit(100).toArray();
     if (!items.length) return;
+    const inAccount = await accountCovers(items.filter((i) => i.kind === 'stories').map((i) => i.id));
     const rows: WireRow[] = [];
     let bytes = 0;
     for (const item of items) {
       const record = await db.table(item.kind).get(item.id);
       let data: Record<string, unknown> | null = null;
       if (!record) await removeImageOf(item);
-      else if (item.kind === 'stories') data = await storyToWire(record);
+      else if (item.kind === 'stories') data = await storyToWire(record, inAccount.get(item.id));
       else if (item.kind === 'chapters') data = await chapterToWire(record);
       else data = record;
       rows.push({ user_id: linkedUser, kind: item.kind, id: item.id, data, deleted: !record });
@@ -412,18 +531,33 @@ function withoutCover(record: Record<string, unknown>) {
 /**
  * The cover for a story coming from the server. `same` means the local story
  * already has that image (or neither has one), so it need not be replaced.
+ * When the new one cannot be downloaded, the story comes in without it and
+ * fetchCovers tries again.
  */
 async function remoteCover(storyId: string, data: Record<string, unknown>): Promise<{ blob?: Blob; same: boolean }> {
   const local = await db.stories.get(storyId);
   // The cover stayed on the device that sent it: keep the one here, if any.
   if (data.coverOnlyHere) return { blob: local?.coverImage, same: true };
-  if (typeof data.coverPath !== 'string') return { same: !local?.coverImage };
-  if (local?.coverImage && (await syncDb.covers.get(storyId))?.hash === data.coverHash) return { blob: local.coverImage, same: true };
-  // Same address for every cover: without the hash, the browser may hand back the old one.
-  const { data: blob, error } = await supabase!.storage.from('covers').download(data.coverPath, { cacheNonce: String(data.coverHash) });
-  if (error || !blob) return { blob: local?.coverImage, same: true };
-  await syncDb.covers.put({ storyId, hash: String(data.coverHash) });
-  return { blob, same: false };
+  if (typeof data.coverPath !== 'string') {
+    await foundCover(storyId);
+    // Whoever took it off deleted the file: the same image, chosen again, has to go up again.
+    await syncDb.covers.delete(storyId);
+    return { same: !local?.coverImage };
+  }
+  const hash = String(data.coverHash);
+  const missing = await missingCover(storyId);
+  if (local?.coverImage && !missing && (await syncDb.covers.get(storyId))?.hash === hash) return { blob: local.coverImage, same: true };
+  const { cover, other } = await downloadCover(storyId, hash);
+  if (cover) {
+    await syncDb.covers.put({ storyId, hash });
+    await foundCover(storyId);
+    return { blob: cover, same: false };
+  }
+  // With no cover at all here, the older one shows meanwhile.
+  const blob = local?.coverImage ?? other;
+  await missCover(storyId, hash, await hashOf(blob));
+  retryCoverLater(storyId, hash);
+  return { blob, same: blob === local?.coverImage };
 }
 
 async function applyRemote(rows: Row[]) {
@@ -661,6 +795,7 @@ async function syncOnce(force: boolean) {
     else await pull();
     await setMeta('pulledAt', Date.now());
     await queueOldCovers();
+    await fetchCovers(force);
     await refreshCovers(linkedUser, await waitingStories(), await coversLeftOut());
     await fetchBanners();
     setState({ status: fullAt ? 'full' : 'synced', lastSync: Date.now(), ...(await countPending()) });

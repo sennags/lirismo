@@ -56,10 +56,12 @@ function loadDraft(story?: Story): Draft | null {
   return draftImages.has(key) ? { ...savedFields(story), coverImage: draftImages.get(key) } : null;
 }
 
-function storeDraft(story: Story | undefined, draft: Draft) {
+/** `newCover`: the author changed the image. One left alone is not kept: the sync may bring another meanwhile. */
+function storeDraft(story: Story | undefined, draft: Draft, newCover: boolean) {
   const key = draftKey(story);
   const { coverImage, ...fields } = draft;
-  draftImages.set(key, coverImage);
+  if (newCover) draftImages.set(key, coverImage);
+  else draftImages.delete(key);
   try {
     localStorage.setItem(key, JSON.stringify(fields));
   } catch {
@@ -107,9 +109,9 @@ export function StoryDialog({ story, onClose }: Props) {
 
   // Keep unsaved changes around; forget the draft once it matches what's saved.
   useEffect(() => {
-    if (changed) storeDraft(story, form);
+    if (changed) storeDraft(story, form, form.coverImage !== saved.coverImage);
     else clearDraft(story);
-  }, [story, form, changed]);
+  }, [story, form, saved, changed]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -125,7 +127,10 @@ export function StoryDialog({ story, onClose }: Props) {
       coverImage: form.coverImage,
     };
     if (story) {
-      await db.stories.update(story.id, { ...data, status: form.status, updatedAt: Date.now() });
+      const { coverImage, ...rest } = data;
+      // Left alone, the image stays out: the sync may have brought another with this dialog open.
+      const cover = coverImage === saved.coverImage ? {} : { coverImage };
+      await db.stories.update(story.id, { ...rest, ...cover, status: form.status, updatedAt: Date.now() });
       clearDraft(story);
       onClose();
     } else {
