@@ -1098,11 +1098,24 @@ export async function eraseLocal() {
 
 /** Brings the stories set aside when signing in to the account. False when the account could not be read first. */
 export async function bringStashedStories(): Promise<boolean> {
-  // Only after reading the account is it known what is already there.
-  if (!pulledOnce) await syncNow(true);
-  if (!pulledOnce || !linkedUser) return false;
+  if (!(await accountRead()) || !linkedUser) return false;
   await takeFromStash();
   return true;
+}
+
+/**
+ * Whether stories from elsewhere can be put in the library. Without an account,
+ * always. With one, it is read right now: a story brought in by its own id
+ * would go up over what another device wrote since the last sync. A library
+ * that belongs to an account whose session ended has to wait for the sign-in.
+ */
+export async function accountRead(): Promise<boolean> {
+  if (!state.email && !linkedUser) return true;
+  // The page may have just opened, and still be getting the device ready for the account.
+  if (!linkedUser) await navigator.locks.request('lirismo-entrar', () => {});
+  const asked = Date.now();
+  await syncNow(true);
+  return !!linkedUser && (state.lastSync ?? 0) >= asked;
 }
 
 /** Signs out; without `keepCopy`, also erases this browser's stories. The ones set aside come back. */

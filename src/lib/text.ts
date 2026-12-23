@@ -15,12 +15,14 @@ export function countWords(doc: JSONContent): number {
 /** A sentence shorter than this says little alone: the one before it comes along. */
 const SHORT_SENTENCE = 30;
 const MAX_SENTENCE = 140;
+/** Only the end of the line is searched: the search slows down with the square of a run of "!!!!". */
+const LINE_END = 2000;
 
 /** How a chapter ends: its last sentence, cut at the start when it is a long one. Empty for a blank chapter. */
 export function lastSentence(doc: JSONContent): string {
   const lines = plainText(doc).split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
   // Skips blank lines and scene breaks such as "* * *".
-  const line = lines.findLast((l) => /[\p{L}\p{N}]/u.test(l));
+  const line = lines.findLast((l) => /[\p{L}\p{N}]/u.test(l))?.slice(-LINE_END);
   if (!line) return '';
   const sentences = line.match(/.+?(?:[.!?…]+["”»'’)]*(?=\s|$)|$)\s*/gu) ?? [line];
   let end = sentences.pop()!;

@@ -27,10 +27,10 @@ export const useAccount = () => useSyncExternalStore(subscribeAccount, getAccoun
  * Minimum password length). Signing in never checks it: accounts created
  * when the minimum was 6 keep their passwords.
  */
-const MIN_PASSWORD = 10;
+export const MIN_PASSWORD = 10;
 
 /** Same rule as MIN_PASSWORD: checked on new passwords, never when signing in. */
-const LEAKED_PASSWORD = 'Essa senha já apareceu em vazamentos de dados na internet. Escolha outra.';
+export const LEAKED_PASSWORD = 'Essa senha já apareceu em vazamentos de dados na internet. Escolha outra.';
 
 /** Supabase's messages, in the app's voice. */
 function authMessage(error: AuthError | Error): string {

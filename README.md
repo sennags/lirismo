@@ -16,6 +16,7 @@ Um lugar para planejar, escrever e terminar suas histórias: capítulos, persona
 - **Fios narrativos**: mistérios, promessas, conflitos, acontecimentos e objetos importantes que a história abriu. O Lirismo mostra onde cada fio surgiu e onde terminou, lembra o que ainda está em aberto e avisa quando um fio ficou esquecido.
 - **Exportar em PDF** o livro inteiro, com as mesmas páginas que você vê no editor.
 - **Lixeira**: uma história apagada espera 7 dias antes de sumir de vez.
+- **Baixar as suas histórias** num arquivo, com ou sem conta, e trazê-las de volta quando quiser, neste ou em outro aparelho.
 - **Conta opcional**, com Google ou e-mail e senha. Sem conta, tudo fica no seu aparelho. Com conta, as histórias ficam guardadas na nuvem e abrem em qualquer aparelho, mesmo que você escreva sem internet.
 
 ## Privacidade

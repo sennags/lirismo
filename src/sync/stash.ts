@@ -20,11 +20,11 @@ stashDb.version(1).stores({
 });
 
 /** A story with everything that belongs to it. */
-type Bundle = { stories: Story[]; chapters: Chapter[]; versions: ChapterVersion[]; entries: Entry[]; scenes: Scene[]; threads: Thread[] };
+export type Bundle = { stories: Story[]; chapters: Chapter[]; versions: ChapterVersion[]; entries: Entry[]; scenes: Scene[]; threads: Thread[] };
 
-const tablesOf = (from: Dexie) => SYNCED_TABLES.map((t) => from.table(t));
+export const tablesOf = (from: Dexie) => SYNCED_TABLES.map((t) => from.table(t));
 
-async function readStory(from: Dexie, id: string): Promise<Bundle> {
+export async function readStory(from: Dexie, id: string): Promise<Bundle> {
   const own = (table: string) => from.table(table).where('storyId').equals(id).toArray();
   const chapters: Chapter[] = await own('chapters');
   return {
@@ -84,7 +84,7 @@ export function withoutCover(record: Record<string, unknown>) {
 }
 
 /** What the author wrote, without what only opening a chapter changes. */
-const written = (record: Record<string, unknown>) => {
+export const written = (record: Record<string, unknown>) => {
   const { updatedAt: _u, lastChapterId: _l, pageCount: _p, ...rest } = withoutCover(record);
   return stable(rest);
 };
@@ -109,8 +109,16 @@ export async function dropKnownStories() {
   }
 }
 
-/** The same story under new ids, with the links between its records kept. */
-function copyOf(story: Bundle): Bundle {
+/** Some record of the story has the id of one in the library, so writing it would erase that one. */
+export async function taken(story: Bundle) {
+  for (const t of SYNCED_TABLES) {
+    if (await db.table(t).where('id').anyOf(story[t].map((r) => r.id)).count()) return true;
+  }
+  return false;
+}
+
+/** The same story under new ids, with the links between its records kept and `note` after the title. */
+export function copyOf(story: Bundle, note: string): Bundle {
   const ids = new Map<string, string>();
   for (const t of SYNCED_TABLES) for (const r of story[t]) ids.set(r.id, crypto.randomUUID());
   const swap = (value: unknown): unknown => {
@@ -122,7 +130,7 @@ function copyOf(story: Bundle): Bundle {
     return value;
   };
   const copy = swap(story) as Bundle;
-  copy.stories = copy.stories.map((s) => ({ ...s, title: `${s.title} (cópia do aparelho)` }));
+  copy.stories = copy.stories.map((s) => ({ ...s, title: `${s.title} (${note})` }));
   return copy;
 }
 
@@ -135,7 +143,7 @@ export async function takeFromStash() {
   for (const id of await stashDb.stories.toCollection().primaryKeys()) {
     const story = await readStory(stashDb, id);
     if (!(await alreadyThere(story))) {
-      const bundle = (await db.stories.get(id)) ? copyOf(story) : story;
+      const bundle = (await taken(story)) ? copyOf(story, 'cópia do aparelho') : story;
       await db.transaction('rw', tablesOf(db), async () => {
         for (const t of SYNCED_TABLES) await db.table(t).bulkPut(bundle[t]);
       });

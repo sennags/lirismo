@@ -10,6 +10,7 @@ import { statusText } from '../components/AccountMenu';
 import { DeleteAccountDialog, SignInDialog, SignOutDialog, useAccount } from '../components/AccountDialogs';
 import { tell } from '../components/Ask';
 import { PhotoCropDialog } from '../components/PhotoCropDialog';
+import { StoryFileRows } from '../components/StoryFileRows';
 import { HandleInput, useHandleForm } from '../components/HandleField';
 import { bringStashedStories, syncNow } from '../sync/engine';
 import { stashedStories } from '../sync/stash';
@@ -25,7 +26,8 @@ type Section = 'perfil' | 'aparencia' | 'conta';
 const SECTIONS: { id: Section; label: string; account?: boolean }[] = [
   { id: 'perfil', label: 'Perfil', account: true },
   { id: 'aparencia', label: 'Aparência' },
-  { id: 'conta', label: 'Conta', account: true },
+  // Without accounts (a preview of the site), the stories' file is still there.
+  { id: 'conta', label: 'Conta' },
 ];
 
 /**
@@ -331,10 +333,13 @@ function AccountSection() {
   if (!account.email) {
     return (
       <div className="account-rows">
-        <div>
-          <p>Com uma conta, as suas histórias ficam guardadas na nuvem e abrem em qualquer aparelho.</p>
-          <SignInButton />
-        </div>
+        {account.configured && (
+          <div>
+            <p>Com uma conta, as suas histórias ficam guardadas na nuvem e abrem em qualquer aparelho.</p>
+            <SignInButton />
+          </div>
+        )}
+        <StoryFileRows />
       </div>
     );
   }
@@ -358,6 +363,7 @@ function AccountSection() {
           <button className="wall-btn" disabled={account.status === 'syncing'} onClick={() => syncNow(true)}>Sincronizar agora</button>
         </div>
         <StashedStories />
+        <StoryFileRows />
         <div>
           <div>
             <h2>Sair da conta</h2>
