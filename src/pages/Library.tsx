@@ -9,6 +9,8 @@ import { StoryDialog } from '../components/StoryDialog';
 import { TopBar } from '../components/TopBar';
 import { OldAddressNotice } from '../components/OldAddressNotice';
 import { useStoryColor } from '../lib/coverColor';
+import { useAccount } from '../components/AccountDialogs';
+import { stashedStories } from '../sync/stash';
 import { chapterLabel, chapterName, plural, relativeTime } from '../lib/text';
 import './Library.css';
 
@@ -19,6 +21,8 @@ export function Library() {
   const all = useLiveQuery(() => db.stories.orderBy('updatedAt').reverse().toArray(), []);
   const chapters = useLiveQuery(() => db.chapters.toArray(), []);
   const scenes = useLiveQuery(() => db.scenes.toArray(), []);
+  const stashed = useLiveQuery(stashedStories, []);
+  const { email } = useAccount();
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -81,6 +85,12 @@ export function Library() {
             </p>
             <div className="resume-foot">
               <button className="wall-btn" onClick={() => setCreating(true)}>Criar a primeira história</button>
+              {email && !!stashed?.length && (
+                <span>
+                  {stashed.length === 1 ? 'Há uma história guardada neste aparelho, fora da sua conta.' : `Há ${stashed.length} histórias guardadas neste aparelho, fora da sua conta.`}{' '}
+                  <Link to="/configuracoes/conta">{stashed.length === 1 ? 'Trazer para a conta' : 'Trazê-las para a conta'}</Link>
+                </span>
+              )}
             </div>
           </section>
         )}

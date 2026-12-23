@@ -53,7 +53,7 @@ export function OldAddressNotice({ stories }: { stories: number }) {
         ) : strandedHere && account.configured ? (
           <p>
             As histórias deste aparelho ficam guardadas neste endereço e não aparecem sozinhas no novo. Para levá-las, entre numa
-            conta aqui (ou crie uma) e depois entre com a mesma conta em lirismo.com.br.
+            conta aqui (ou crie uma), traga-as para ela em Configurações → Conta e depois entre com a mesma conta em lirismo.com.br.
           </p>
         ) : strandedHere ? (
           <p>As histórias deste aparelho ficam guardadas neste endereço e não aparecem sozinhas no novo. Continue usando este endereço por enquanto.</p>

@@ -157,6 +157,10 @@
   color: var(--wall-ink-2);
 }
 
+.resume-foot span a {
+  color: var(--wall-ink);
+}
+
 .shelf-search {
   display: flex;
   align-items: center;

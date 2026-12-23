@@ -11,7 +11,8 @@ import { DeleteAccountDialog, SignInDialog, SignOutDialog, useAccount } from '..
 import { tell } from '../components/Ask';
 import { PhotoCropDialog } from '../components/PhotoCropDialog';
 import { HandleInput, useHandleForm } from '../components/HandleField';
-import { syncNow } from '../sync/engine';
+import { bringStashedStories, syncNow } from '../sync/engine';
+import { stashedStories } from '../sync/stash';
 import { NAME_MAX, removeImage, saveImage, saveName, useBannerUrl, usePhotoUrl, type Crop, type ImageKind, type Profile } from '../sync/profile';
 import { useStoryColor } from '../lib/coverColor';
 import { lastSentence } from '../lib/text';
@@ -356,6 +357,7 @@ function AccountSection() {
           </div>
           <button className="wall-btn" disabled={account.status === 'syncing'} onClick={() => syncNow(true)}>Sincronizar agora</button>
         </div>
+        <StashedStories />
         <div>
           <div>
             <h2>Sair da conta</h2>
@@ -374,6 +376,50 @@ function AccountSection() {
       {signingOut && <SignOutDialog onClose={() => setSigningOut(false)} />}
       {deleting && <DeleteAccountDialog email={account.email} onClose={() => setDeleting(false)} />}
     </>
+  );
+}
+
+/** The stories that were on this device when the author signed in, still out of the account. */
+function StashedStories() {
+  const stories = useLiveQuery(stashedStories, []);
+  const { lastSync, status } = useAccount();
+  const [busy, setBusy] = useState(false);
+
+  // Until the first sync ends, some of them may turn out to be in the account already.
+  if (!stories?.length || (!lastSync && status === 'syncing' && !busy)) return null;
+  const one = stories.length === 1;
+
+  async function bring() {
+    setBusy(true);
+    let done = false;
+    try {
+      done = await bringStashedStories();
+    } catch (err) {
+      console.warn('Trazer as histórias do aparelho falhou', err);
+    }
+    setBusy(false);
+    if (done) {
+      tell({
+        title: one ? 'História na sua conta' : 'Histórias na sua conta',
+        message: one ? 'Ela já está na sua biblioteca.' : 'Elas já estão na sua biblioteca.',
+      });
+    } else {
+      tell({
+        title: 'Não deu para trazer as histórias',
+        message: navigator.onLine ? 'Elas continuam guardadas neste aparelho. Tente de novo daqui a pouco.' : 'Sem conexão com a internet. Elas continuam guardadas neste aparelho.',
+      });
+    }
+  }
+
+  return (
+    <div>
+      <div>
+        <h2>Tem história salva neste aparelho?</h2>
+        <p>{stories.slice(0, 3).map((s) => `“${s.title}”`).join(', ')}{stories.length > 3 && ` e mais ${stories.length - 3}`}</p>
+        <small>{one ? 'Ela já estava aqui quando você entrou e ainda não faz parte da sua conta.' : 'Elas já estavam aqui quando você entrou e ainda não fazem parte da sua conta.'}</small>
+      </div>
+      <button className="wall-btn" disabled={busy} onClick={bring}>{busy ? 'Trazendo…' : 'Trazer para a conta'}</button>
+    </div>
   );
 }
 
