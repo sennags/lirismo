@@ -8,11 +8,12 @@ import { appUrl, EMAIL_LOGIN, GOOGLE_LOGIN, supabase, TURNSTILE_SITE_KEY } from 
 import { isLeakedPassword } from '../lib/leakedPassword';
 import './AccountMenu.css';
 import {
+  cancelRecovery,
   deleteAccount,
   eraseLocal,
-  finishRecovery,
   getAccountState,
   pendingLabel,
+  saveRecoveredPassword,
   signOut,
   subscribeAccount,
   unsentChanges,
@@ -256,8 +257,9 @@ function GoogleMark() {
   );
 }
 
-/** After a "forgot my password" link: choose the new password. */
+/** After a "forgot my password" link: choose the new password. Closing it does not sign in. */
 export function NewPasswordDialog() {
+  const { email } = useAccount();
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [error, setError] = useState('');
@@ -273,16 +275,23 @@ export function NewPasswordDialog() {
       setBusy(false);
       return setError(LEAKED_PASSWORD);
     }
-    const { error } = await supabase!.auth.updateUser({ password });
+    const { error, expired, signedIn } = await saveRecoveredPassword(password);
     setBusy(false);
     if (error) return setError(authMessage(error));
-    finishRecovery();
-    tell({ title: 'Senha nova guardada', message: 'Pronto. Da próxima vez, entre com ela.' });
+    cancelRecovery();
+    if (expired) {
+      return tell({
+        title: 'Não foi possível usar este link',
+        message: 'Este link expirou ou já foi usado. Peça um novo em “Esqueci a senha” e abra o mais recente.',
+      });
+    }
+    tell({ title: 'Senha nova guardada', message: signedIn ? 'Pronto. Da próxima vez, entre com ela.' : 'Pronto. Agora é só entrar com ela.' });
   }
 
   return (
-    <Modal title="Criar uma senha nova" onClose={finishRecovery} locked>
+    <Modal title="Criar uma senha nova" onClose={() => !busy && cancelRecovery()} locked>
       <form className="account-form" onSubmit={submit}>
+        {!email && <p className="account-intro">Você entra na conta assim que guardar a senha nova.</p>}
         <label className="field">
           <span>Senha nova</span>
           <input className="input" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -294,7 +303,7 @@ export function NewPasswordDialog() {
         </label>
         {error && <p role="alert" className="form-error">{error}</p>}
         <div className="dialog-actions">
-          <button type="button" className="btn btn-ghost" onClick={finishRecovery}>Agora não</button>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={cancelRecovery}>Agora não</button>
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Um instante…' : 'Guardar senha'}</button>
         </div>
       </form>
