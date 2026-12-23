@@ -4,7 +4,8 @@ import { db, isInTrash } from '../db';
 import { save } from '../lib/download';
 import { bringFromFile, makeStoryFile, mayNotFit, openStoryFile, StoryFileError, type Fate, type FileStory } from '../lib/storyFile';
 import { plural } from '../lib/text';
-import { accountRead, getAccountState } from '../sync/engine';
+import { accountRead } from '../sync/engine';
+import { useAccount } from './AccountDialogs';
 import { ask, tell } from './Ask';
 import { Modal } from './Modal';
 import './StoryFileRows.css';
@@ -16,6 +17,12 @@ const OPEN_ERROR: Record<StoryFileError['reason'], string> = {
   newer: 'Ele foi feito por uma versão mais nova do Lirismo. Recarregue a página e tente de novo.',
   broken: 'Ele não foi feito pelo Lirismo ou está estragado. Nada foi trazido.',
 };
+
+/** Why nothing can come in while the account cannot be read. */
+const accountUnread = () =>
+  navigator.onLine
+    ? 'O Lirismo precisa ver antes o que já está na sua conta, e não conseguiu. Confira se você está na conta e tente de novo daqui a pouco.'
+    : 'Sem conexão com a internet. O Lirismo precisa ver antes o que já está na sua conta.';
 
 /** Configurações → Conta, with or without an account: the stories in a file, out and back in. */
 export function StoryFileRows() {
@@ -37,7 +44,7 @@ export function StoryFileRows() {
       const big = err instanceof StoryFileError && err.reason === 'big';
       tell({
         title: 'Não deu para baixar as histórias',
-        message: big ? 'Juntas, elas passam do tamanho que o Lirismo consegue abrir depois.' : 'Elas continuam salvas no Lirismo. Tente de novo daqui a pouco.',
+        message: big ? 'Um capítulo, ou todas elas juntas, passa do tamanho que o Lirismo consegue abrir depois. Elas continuam salvas aqui.' : 'Elas continuam salvas no Lirismo. Tente de novo daqui a pouco.',
       });
     } finally {
       setBusy(null);
@@ -48,12 +55,7 @@ export function StoryFileRows() {
     setBusy('open');
     try {
       if (!(await accountRead())) {
-        tell({
-          title: 'Não deu para abrir o arquivo',
-          message: navigator.onLine
-            ? 'O Lirismo precisa ver antes o que já está na sua conta, e não conseguiu. Tente de novo daqui a pouco.'
-            : 'Sem conexão com a internet. O Lirismo precisa ver antes o que já está na sua conta.',
-        });
+        tell({ title: 'Não deu para abrir o arquivo', message: accountUnread() });
         return;
       }
       const stories = await openStoryFile(file);
@@ -73,7 +75,7 @@ export function StoryFileRows() {
         <div>
           <h2>Baixar minhas histórias</h2>
           <p>Um arquivo com todas as histórias da sua biblioteca, para guardar onde quiser.</p>
-          <small>Ele não tem senha: quem tiver uma cópia consegue ler as suas histórias. As da lixeira não vão.</small>
+          <small>Ele não tem senha e leva também as fichas e as versões anteriores: guarde num lugar só seu. As da lixeira não vão.</small>
         </div>
         <button className="wall-btn" disabled={!count || !!busy} onClick={download}>{busy === 'save' ? 'Preparando…' : 'Baixar'}</button>
       </div>
@@ -105,7 +107,7 @@ export function StoryFileRows() {
 
 const FATE_NOTE: Record<Fate, string> = {
   new: '',
-  here: 'Já está na biblioteca, igual',
+  here: 'Já está na biblioteca, com o mesmo texto',
   trashed: 'Está na lixeira: volta para a biblioteca',
   copy: 'Há outra versão aqui: vem como cópia, ao lado dela',
 };
@@ -114,7 +116,7 @@ const FATE_NOTE: Record<Fate, string> = {
 function BringDialog({ stories, onClose }: { stories: FileStory[]; onClose: () => void }) {
   const [picked, setPicked] = useState(() => new Set(stories.filter((s) => s.fate !== 'here')));
   const [busy, setBusy] = useState(false);
-  const signedIn = !!getAccountState().email;
+  const signedIn = !!useAccount().email;
 
   const toggle = (s: FileStory) => {
     const next = new Set(picked);
@@ -133,6 +135,12 @@ function BringDialog({ stories, onClose }: { stories: FileStory[]; onClose: () =
           confirm: 'Trazer assim mesmo',
         });
         if (!go) return setBusy(false);
+      }
+      // Read again: the window may have been open for a while.
+      if (!(await accountRead())) {
+        setBusy(false);
+        tell({ title: 'Não deu para trazer as histórias', message: accountUnread() });
+        return;
       }
       const { missing } = await bringFromFile(chosen);
       onClose();

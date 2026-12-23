@@ -109,6 +109,14 @@ export async function dropKnownStories() {
   }
 }
 
+/** Some record of the story has the id of one in the library, so writing it would erase that one. */
+export async function taken(story: Bundle) {
+  for (const t of SYNCED_TABLES) {
+    if (await db.table(t).where('id').anyOf(story[t].map((r) => r.id)).count()) return true;
+  }
+  return false;
+}
+
 /** The same story under new ids, with the links between its records kept and `note` after the title. */
 export function copyOf(story: Bundle, note: string): Bundle {
   const ids = new Map<string, string>();
@@ -135,7 +143,7 @@ export async function takeFromStash() {
   for (const id of await stashDb.stories.toCollection().primaryKeys()) {
     const story = await readStory(stashDb, id);
     if (!(await alreadyThere(story))) {
-      const bundle = (await db.stories.get(id)) ? copyOf(story, 'cópia do aparelho') : story;
+      const bundle = (await taken(story)) ? copyOf(story, 'cópia do aparelho') : story;
       await db.transaction('rw', tablesOf(db), async () => {
         for (const t of SYNCED_TABLES) await db.table(t).bulkPut(bundle[t]);
       });

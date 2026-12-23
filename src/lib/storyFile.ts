@@ -6,7 +6,7 @@ import {
 } from '../db';
 import { ALIGNMENTS, contentExtensions } from '../editor/extensions';
 import { SYNCED_TABLES } from '../sync/middleware';
-import { copyOf, readStory, tablesOf, written, type Bundle } from '../sync/stash';
+import { copyOf, readStory, tablesOf, taken, written, type Bundle } from '../sync/stash';
 import { BOOK_FONTS, TITLE_STYLES } from './bookLook';
 import { BANNER_HEIGHT, BANNER_WIDTH, COVER_MAX_BYTES, dataUrl, fillJpeg, shrinkCover } from './image';
 import { countWords, plainText } from './text';
@@ -26,6 +26,8 @@ const FORMAT = 1;
 export const MAX_FILE_BYTES = 200 * 1024 * 1024;
 /** As many as an account takes (supabase/schema.sql). */
 const MAX_RECORDS = 50_000;
+/** The server's limit for one record (records_data_size). A chapter this long has some 700 thousand words. */
+const MAX_RECORD_BYTES = 5 * 1024 * 1024;
 const MAX_VERSIONS = 2;
 
 /** `big`: over the size limit. `newer`: made by a later app. `broken`: anything else that is not our file. */
@@ -46,6 +48,7 @@ export async function makeStoryFile() {
   const stories = (await db.stories.orderBy('updatedAt').reverse().toArray()).filter((s) => !isInTrash(s));
   const parts: string[] = [`{"app":"${APP}","format":${FORMAT},"savedAt":${Date.now()},"stories":[`];
   let missing = 0;
+  let count = 0;
   const image = async (blob: Blob | undefined, shrink: (b: Blob) => Promise<Blob>) => {
     if (!blob) return undefined;
     try {
@@ -55,7 +58,7 @@ export async function makeStoryFile() {
       return undefined;
     }
   };
-  for (const [i, { id }] of stories.entries()) {
+  for (const { id } of stories) {
     const own = await readStory(db, id);
     if (!own.stories.length) continue; // Deleted meanwhile, in another tab.
     const chapters = [];
@@ -65,19 +68,22 @@ export async function makeStoryFile() {
     }
     const [{ coverImage, ...story }] = own.stories;
     const bundle = { ...own, stories: [{ ...story, coverImage: await image(coverImage, shrinkCover) }], chapters };
-    parts.push(`${i ? ',' : ''}${JSON.stringify(bundle)}`);
+    parts.push(`${count++ ? ',' : ''}${JSON.stringify(bundle)}`);
   }
   parts.push(']}');
   const blob = new Blob(parts, { type: 'application/json' });
-  if (blob.size > MAX_FILE_BYTES) throw new StoryFileError('big');
-  return { blob, name: `lirismo-${new Date().toLocaleDateString('sv-SE')}.json`, count: stories.length, missing };
+  // Opened as it will be one day: a file that could not come back must not pass for a copy.
+  const back = await openStoryFile(blob);
+  if (back.length !== count) throw broken();
+  return { blob, name: `lirismo-${new Date().toLocaleDateString('sv-SE')}.json`, missing };
 }
 
 /* ---------- Images ---------- */
 
 const JPEG_URL = 'data:image/jpeg;base64,';
 const MAX_IMAGE_CHARS = 2 * 1024 * 1024;
-const MAX_IMAGE_SIDE = 6000;
+/** Ours have at most 1058; a much bigger one would only be there to take up the device's memory. */
+const MAX_IMAGE_SIDE = 2000;
 
 const drawBanner = (b: Blob) => fillJpeg(b, BANNER_WIDTH, BANNER_HEIGHT, 0.8);
 
@@ -341,6 +347,8 @@ export async function openStoryFile(file: Blob): Promise<FileStory[]> {
   const found: FileStory[] = [];
   for (const raw of data.stories) {
     const bundle = cleanBundle(raw);
+    // One past the limit could hold up everything the account sends.
+    if (SYNCED_TABLES.some((t) => bundle[t].some((r) => sizeOf(r) > MAX_RECORD_BYTES))) throw new StoryFileError('big');
     const images: Images = {
       cover: raw.stories[0].coverImage,
       banners: new Map(raw.chapters.filter((c: Raw) => c.bannerImage).map((c: Raw) => [c.id, c.bannerImage])),
@@ -365,14 +373,6 @@ async function fateOf(bundle: Bundle, images: Images): Promise<Fate> {
   if (images.cover && !here.stories[0].coverImage) return 'copy';
   if (here.chapters.some((c) => images.banners.has(c.id) && !c.bannerImage)) return 'copy';
   return isInTrash(here.stories[0]) ? 'trashed' : 'here';
-}
-
-/** Some record of the story has the id of one on this device, so writing it would erase that one. */
-async function taken(bundle: Bundle) {
-  for (const t of SYNCED_TABLES) {
-    if (await db.table(t).where('id').anyOf(bundle[t].map((r) => r.id)).count()) return true;
-  }
-  return false;
 }
 
 /* ---------- Bringing in ---------- */
@@ -429,10 +429,15 @@ const sizeOf = (r: object) => new Blob([JSON.stringify({ ...r, coverImage: undef
 /** Whether the stories may not fit in the account. The server compresses the text, so this errs on the side of warning. */
 export async function mayNotFit(chosen: FileStory[]) {
   let bytes = 0;
+  let records = 0;
+  const count = (r: object) => {
+    bytes += sizeOf(r);
+    records++;
+  };
   for (const { bundle, fate } of chosen) {
     if (fate === 'here' || fate === 'trashed') continue;
-    for (const t of SYNCED_TABLES) for (const r of bundle[t]) bytes += sizeOf(r);
+    for (const t of SYNCED_TABLES) bundle[t].forEach(count);
   }
-  for (const t of SYNCED_TABLES) await db.table(t).each((r: object) => void (bytes += sizeOf(r)));
-  return bytes > ACCOUNT_BYTES;
+  for (const t of SYNCED_TABLES) await db.table(t).each(count);
+  return bytes > ACCOUNT_BYTES || records > MAX_RECORDS;
 }
