@@ -15,6 +15,16 @@ export const supabase = url && key
   : null;
 
 /**
+ * A second client for the "forgot my password" link. Its session lives only in
+ * memory, so the link signs nobody in: the app's own client gets the session
+ * once the new password is saved.
+ */
+export const recoveryClient = () =>
+  createClient(url!, key!, {
+    auth: { storageKey: 'lirismo-recovery', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
+/**
  * VITE_GOOGLE_LOGIN=true once the Google provider is set up in Supabase
  * (Authentication → Providers): in .env.local to test, then on Cloudflare Pages.
  */

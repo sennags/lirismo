@@ -1,11 +1,11 @@
 import Dexie, { type Table } from 'dexie';
-import type { Session } from '@supabase/supabase-js';
+import type { AuthError, Session, SupabaseClient } from '@supabase/supabase-js';
 import { db, purgeTrash, type Chapter, type Story } from '../db';
 import { ask, tell } from '../components/Ask';
 import { blobHash, COVER_MAX_BYTES, shrinkCover } from '../lib/image';
 import { chapterName, plural } from '../lib/text';
 import { markFromSync, onLocalChanges, SYNCED_TABLES, type ChangeKey, type SyncedTable } from './middleware';
-import { refused, supabase } from './supabase';
+import { recoveryClient, refused, supabase } from './supabase';
 import { loadPowers, noteCover, recheckCovers, refreshCovers, type Powers } from './community';
 import { forgetPhoto, loadHandle, profileFrom, type Profile } from './profile';
 
@@ -73,7 +73,7 @@ export type AccountState = {
   /** Records too big for the server: they stay only on this device. */
   held: number;
   lastSync?: number;
-  /** Came back from a "forgot my password" link: ask for the new one. */
+  /** Opened a "forgot my password" link: ask for the new one. The link has not signed anyone in. */
   recovering: boolean;
 };
 
@@ -91,7 +91,41 @@ export function subscribeAccount(fn: () => void) {
   return () => subscribers.delete(fn);
 }
 
-export const finishRecovery = () => setState({ recovering: false });
+/* ---------- Forgot my password ---------- */
+
+/** The link's token, unused until the new password is submitted; `client` once it was accepted. */
+let recovery: { tokenHash: string; client?: SupabaseClient } | null = null;
+
+/** Gives up on the new password: whoever opened the link does not get into the account. */
+export function cancelRecovery() {
+  recovery?.client?.auth.signOut({ scope: 'local' }).catch(() => {});
+  recovery = null;
+  setState({ recovering: false });
+}
+
+/**
+ * Uses the link, saves the new password and only then signs in here. The
+ * session stays in memory until the password is saved, so closing the window
+ * or reloading the page never leaves the account open.
+ */
+export async function saveRecoveredPassword(password: string): Promise<{ error?: AuthError; expired?: boolean; signedIn?: boolean }> {
+  if (!recovery) return { expired: true };
+  if (!recovery.client) {
+    const client = recoveryClient();
+    const { error } = await client.auth.verifyOtp({ token_hash: recovery.tokenHash, type: 'recovery' });
+    // Any other error (no internet, too many attempts) leaves the link good for another try.
+    if (error) return error.code === 'otp_expired' ? { expired: true } : { error };
+    recovery.client = client;
+  }
+  const { auth } = recovery.client;
+  const { error } = await auth.updateUser({ password });
+  if (error) return { error };
+  const { data } = await auth.getSession();
+  recovery = null;
+  if (!data.session) return { signedIn: false };
+  const { error: signInError } = await supabase!.auth.setSession(data.session);
+  return { signedIn: !signInError };
+}
 
 /* ---------- Outbox ---------- */
 
@@ -954,8 +988,7 @@ let started = false;
 let latestSession: Session | null = null;
 
 if (supabase) {
-  supabase.auth.onAuthStateChange((event, next) => {
-    if (event === 'PASSWORD_RECOVERY') setState({ recovering: true });
+  supabase.auth.onAuthStateChange((_event, next) => {
     latestSession = next;
     // Calls back into Supabase must not run inside this callback.
     if (started) setTimeout(() => handleSession(next), 0);
@@ -1008,18 +1041,21 @@ function takeParams(names: string[]) {
 /**
  * The e-mail templates link to ?token_hash=...&type=email|recovery (see
  * supabase/emails). Unlike ?code=, it works in any browser, so an account
- * created on the computer can be confirmed from the phone.
+ * created on the computer can be confirmed from the phone. A recovery link is
+ * not used here: it only opens the window that asks for the new password.
  */
 async function verifyEmailLink() {
   const [tokenHash, type] = takeParams(['token_hash', 'type']);
   if (!tokenHash || (type !== 'email' && type !== 'recovery')) return;
+  if (type === 'recovery') {
+    recovery = { tokenHash };
+    return setState({ recovering: true });
+  }
   const { error } = await supabase!.auth.verifyOtp({ token_hash: tokenHash, type });
   if (error) {
     await tell({
       title: 'Não foi possível usar este link',
-      message: type === 'recovery'
-        ? 'Este link expirou ou já foi usado. Peça um novo em “Esqueci a senha” e abra o mais recente.'
-        : 'Este link expirou ou já foi usado. Se você já confirmou a conta, é só entrar com seu e-mail e senha.',
+      message: 'Este link expirou ou já foi usado. Se você já confirmou a conta, é só entrar com seu e-mail e senha.',
     });
   }
 }
