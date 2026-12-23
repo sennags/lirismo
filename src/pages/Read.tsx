@@ -8,12 +8,14 @@ import { ChapterPages } from '../components/ChapterPages';
 import { TopBar } from '../components/TopBar';
 import { openingLabel, sheetLook, type BookFont, type TitleStyle } from '../lib/bookLook';
 import { EMPTY_WALL, knownColor, useVividColor } from '../lib/coverColor';
+import { thumbHash } from '../lib/image';
 import { chapterLabel, chapterName, plural } from '../lib/text';
 import { duration, markRead, minutesOf, useReadingProgress } from '../lib/reading';
 import { setSettings, THEME_LABEL, useSettings, type Theme } from '../lib/settings';
 import {
   getPublication,
   getPublishedChapter,
+  useCoverUpdates,
   usePublishedCover,
   type Publication,
   type PublishedChapter,
@@ -47,6 +49,11 @@ export function Read() {
       alive = false;
     };
   }, [pubId]);
+
+  // The author changed the cover and came here before it went up.
+  useCoverUpdates((cover) =>
+    setStory((old) => (old?.publication.id === cover.id ? { ...old, publication: { ...old.publication, ...cover } } : old)),
+  );
 
   const trouble = failed
     ? 'Não deu para abrir a história agora. Confira a internet e recarregue a página.'
@@ -160,7 +167,7 @@ function StoryPage({ story }: { story: Loaded }) {
   const { publication: p, chapters } = story;
   const thumb = (p.cover_path && p.cover_thumb) || undefined;
   // The small cover shows at once, until the whole one arrives.
-  const cover = useCoverUrl(usePublishedCover(p.cover_path)) ?? thumb;
+  const cover = useCoverUrl(usePublishedCover(p.cover_path, thumbHash(p.cover_thumb))) ?? thumb;
   const color = useVividColor(p.id, p.cover_color, thumb ?? cover);
   const progress = useReadingProgress()[p.id] ?? 0;
   const next = chapters.find((c) => c.position > progress);

@@ -77,13 +77,45 @@ const THUMB_WIDTH = 240;
 const THUMB_HEIGHT = 346;
 const THUMB_MAX = 32000;
 
-/** The small cover as a data URL; empty when it does not fit even at the lowest quality. */
-export async function coverThumb(file: Blob): Promise<string> {
+/**
+ * The small cover as a data URL; empty when it does not fit even at the lowest
+ * quality. `hash` is the whole cover's (blobHash), written inside the JPEG as
+ * a comment: it tells which cover readers see (thumbHash).
+ */
+export async function coverThumb(file: Blob, hash: string): Promise<string> {
   for (const quality of [0.65, 0.45, 0.25]) {
-    const url = await dataUrl(await fillJpeg(file, THUMB_WIDTH, THUMB_HEIGHT, quality));
+    const url = await dataUrl(await withComment(await fillJpeg(file, THUMB_WIDTH, THUMB_HEIGHT, quality), HASH_MARK + hash));
     if (url.length <= THUMB_MAX) return url;
   }
   return '';
+}
+
+const HASH_MARK = 'lirismo:';
+
+/** The hash of the cover a small one was made from; undefined in those made before it was written there. */
+export function thumbHash(url: string | null | undefined): string | undefined {
+  const base64 = url?.split(',')[1];
+  if (!base64) return undefined;
+  try {
+    // The comment is at the start of the file.
+    return atob(base64.slice(0, 400)).match(/lirismo:([0-9a-f]{64})/)?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The JPEG with a comment (ASCII) right after its first segment, the JFIF header. */
+async function withComment(jpeg: Blob, text: string): Promise<Blob> {
+  const head = new DataView(await jpeg.slice(0, 6).arrayBuffer());
+  const at = head.getUint16(2) === 0xffe0 ? 4 + head.getUint16(4) : 2;
+  const size = text.length + 2;
+  return new Blob([jpeg.slice(0, at), new Uint8Array([0xff, 0xfe, size >> 8, size & 0xff]), text, jpeg.slice(at)], { type: jpeg.type });
+}
+
+/** What tells one image from another. */
+export async function blobHash(blob: Blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function dataUrl(blob: Blob): Promise<string> {

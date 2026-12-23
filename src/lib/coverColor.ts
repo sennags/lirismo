@@ -117,7 +117,7 @@ export const knownColor = (id: string) => lastOf.get(id);
 /** The same for a story of the community, whose cover is already an address. */
 export function useVividColor(id: string, fallback: string, cover: string | undefined): string {
   const [, refresh] = useState(0);
-  const key = cover && `${id}:${cover.length}:${fallback}`;
+  const key = cover && `${id}:${fallback}:${cover}`;
 
   useEffect(() => {
     if (!key || !cover || found.has(key)) return;
