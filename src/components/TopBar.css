@@ -61,9 +61,6 @@
   color: var(--wall-ink);
   font-weight: 600;
 }
-.topbar-short {
-  display: none;
-}
 
 /* The account button is made for the paper pages: here it takes the wall's colors. */
 .topbar-account {
@@ -151,7 +148,7 @@
   outline-color: var(--thread);
 }
 
-/* No room for everything: one link is left, "Início" in the library and "Biblioteca" elsewhere. The logo always goes home. */
+/* The links and the account are in the bar at the bottom. */
 @media (max-width: 640px) {
   .topbar {
     gap: 8px;
@@ -164,18 +161,95 @@
     top: 23px;
     font-size: 25px;
   }
-  .topbar-nav a.active,
-  .topbar-nav a:first-child:not(:has(+ .active)),
-  .topbar-long {
-    display: none;
-  }
-  .topbar-short {
-    display: inline;
-  }
   .topbar-account {
-    margin: 10px 24px 0 0;
+    margin: 10px 24px 0 auto;
     gap: 0;
   }
+}
+
+/* The bottom bar (phones) */
+.tabbar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 8px env(safe-area-inset-bottom);
+  background: var(--wall);
+  border-top: 1px solid var(--board);
+  color: var(--wall-ink);
+}
+/* The page ends above the bar. */
+body:has(.tabbar) #root {
+  padding-bottom: calc(65px + env(safe-area-inset-bottom));
+}
+.tabbar .account {
+  position: static;
+}
+.tabbar-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--wall-ink-2);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tabbar-item.active,
+.tabbar-item[aria-expanded='true'] {
+  color: var(--wall-ink);
+  font-weight: 600;
+}
+/* The thread marks where the reader is. */
+.tabbar-item.active::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  width: 40px;
+  height: 3px;
+  background: var(--thread);
+}
+.tabbar-item:focus-visible {
+  outline: 2px solid var(--thread);
+  outline-offset: -4px;
+}
+.tabbar .account-face {
+  height: 28px;
+  margin: -2px 0;
+}
+.tabbar .account-dot {
+  right: -2px;
+  bottom: -1px;
+  border-color: var(--wall);
+}
+.tabbar .is-synced .account-dot {
+  background: #8fb9a2;
+}
+.tabbar .is-error .account-dot,
+.tabbar .is-full .account-dot {
+  background: #f0a59b;
+}
+/* The account's card opens above the bar. */
+.tabbar .account-pop {
+  position: fixed;
+  inset: auto 0 calc(73px + env(safe-area-inset-bottom));
+  margin: 0 auto;
+  max-height: calc(100dvh - 89px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -41,6 +41,7 @@ import {
   type Narrator,
   type Scene,
 } from '../db';
+import { useMediaQuery } from '../lib/media';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { NarratorSelect } from '../components/NarratorSelect';
@@ -57,22 +58,10 @@ const isCol = (id: UniqueIdentifier) => String(id).startsWith('col:');
 
 type Columns = Record<string, string[]>;
 
-function useNarrow() {
-  const query = '(max-width: 900px)';
-  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setNarrow(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return narrow;
-}
-
 export function Planning() {
   const { story, chapters, scenes, threads, entries, openMenu } = useStory();
   const [params, setParams] = useSearchParams();
-  const narrow = useNarrow();
+  const narrow = useMediaQuery('(max-width: 900px)');
   const [current, setCurrent] = useState<string>();
   const [narratorFor, setNarratorFor] = useState<Chapter>();
 

@@ -7,6 +7,10 @@
   color: var(--ink-2);
   border-radius: 50%;
 }
+.account-face {
+  position: relative;
+  display: inline-flex;
+}
 
 /* The author's photo, or their initials on brass (it stands out on the green cover). */
 .avatar {
@@ -30,8 +34,8 @@
 }
 .account-dot {
   position: absolute;
-  right: 2px;
-  bottom: 3px;
+  right: -1px;
+  bottom: 0;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -296,14 +300,6 @@
 }
 .account-switch .link-btn {
   min-height: 32px;
-}
-
-@media (max-width: 640px) {
-  .account-pop {
-    position: fixed;
-    top: 72px;
-    right: 16px;
-  }
 }
 
 /* The @ field: the sign sits inside the box. */

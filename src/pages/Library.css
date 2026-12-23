@@ -403,16 +403,3 @@
     transition: none;
   }
 }
-
-/* The trash takes room in the top bar: on a phone "Entrar" goes without its icon, and on the narrowest ones only the logo leads home. */
-@media (max-width: 420px) {
-  .topbar-account:has(.trash-link) > .btn svg {
-    display: none;
-  }
-}
-@media (max-width: 360px) {
-  .topbar-nav:has(+ .topbar-account .trash-link) {
-    visibility: hidden;
-    width: 0;
-  }
-}
