@@ -544,7 +544,9 @@ const covers = new Map<string, Promise<Blob | undefined>>();
 /**
  * The cover of a published story, or the image of a chapter, downloaded once
  * per visit. A new cover keeps the address of the old one: `version` (its
- * hash) tells them apart, here and in the browser's cache.
+ * hash) tells them apart, here and in the browser's cache. Supabase's CDN may
+ * still hand back the old one for a while: then there is no image, and the
+ * page stays with the small cover, which comes from the database.
  */
 export function usePublishedCover(path: string | null, version?: string): Blob | undefined {
   const [blob, setBlob] = useState<Blob>();
@@ -558,7 +560,11 @@ export function usePublishedCover(path: string | null, version?: string): Blob |
         supabase!.storage
           .from('covers')
           .download(path, version ? { cacheNonce: version } : undefined)
-          .then(({ data }) => data ?? undefined, () => undefined),
+          .then(async ({ data }) => {
+            if (!data || !version || (await blobHash(data)) === version) return data ?? undefined;
+            covers.delete(key); // Asked again on the next visit.
+          })
+          .catch(() => undefined),
       );
     }
     covers.get(key)!.then((b) => alive && setBlob(b));
