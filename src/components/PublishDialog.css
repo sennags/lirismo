@@ -10,6 +10,11 @@
 .publish-live a {
   color: var(--accent);
 }
+.publish-closed {
+  margin: 0 0 0 12px;
+  font-size: 13px;
+  color: var(--ink-4);
+}
 .publish-live {
   display: flex;
   align-items: center;

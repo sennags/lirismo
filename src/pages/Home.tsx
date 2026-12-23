@@ -164,7 +164,7 @@ export function Home() {
           <p className="home-quiet">
             {collection
               ? `Nenhuma história em “${COLLECTIONS[collection].title}” por enquanto.`
-              : 'Ninguém publicou ainda. Que tal ser a primeira história? No menu da história, use “Publicar”.'}
+              : 'Nenhuma história publicada por enquanto.'}
           </p>
         )}
 
@@ -200,8 +200,8 @@ function Invitation({ signedIn }: { signedIn: boolean }) {
   return (
     <Link to="/biblioteca" className="home-writing">
       <span className="home-writing-line">Escreva a sua também</span>
-      <span className="home-writing-where">Comece uma história e publique um capítulo de cada vez</span>
-      {!signedIn && <span className="home-writing-note">Sem conta, tudo fica guardado neste aparelho. Entre para publicar.</span>}
+      <span className="home-writing-where">Comece uma história, um capítulo de cada vez</span>
+      {!signedIn && <span className="home-writing-note">Sem conta, tudo fica guardado neste aparelho.</span>}
     </Link>
   );
 }

@@ -21,24 +21,56 @@ import './PublishDialog.css';
 
 type Props = { story: Story; chapters: Chapter[]; beforeSave: () => Promise<void> | undefined };
 
-/** The "Publicar" button of the story's side menu; hidden when accounts are off. */
+/**
+ * The "Publicar" button of the story's side menu; hidden when accounts are
+ * off. While the community is closed to this account it is unavailable,
+ * except for a story already published: its author can still take it down.
+ */
 export function PublishButton(props: Props) {
-  const { configured } = useAccount();
+  const { configured, powers, profile } = useAccount();
   const [open, setOpen] = useState(false);
+  const [live, setLive] = useState(false);
+  const closed = !powers?.publish;
+  const userId = profile?.userId;
+  const storyId = props.story.id;
+
+  useEffect(() => {
+    if (open || !closed || !userId) return;
+    let alive = true;
+    setLive(false);
+    getMyPublication(userId, storyId).then(
+      (pub) => alive && setLive(!!pub),
+      (err) => console.warn('Conferir se a história está publicada', err),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [open, closed, userId, storyId]);
+
   if (!configured) return null;
+  const unavailable = closed && !live && !open;
   return (
     <>
-      <button className="btn btn-outline" onClick={() => setOpen(true)}>
+      <button
+        className="btn btn-outline"
+        disabled={unavailable}
+        aria-describedby={unavailable ? 'publish-closed' : undefined}
+        onClick={() => setOpen(true)}
+      >
         <Icon name="upload" size={16} />
-        Publicar
+        {closed && (live || open) ? 'Na comunidade' : 'Publicar'}
       </button>
+      {unavailable && powers !== undefined && (
+        <p id="publish-closed" className="publish-closed">Indisponível no momento</p>
+      )}
       {open && <PublishDialog {...props} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClose: () => void }) {
-  const { email, profile, handle } = useAccount();
+  const { email, profile, handle, powers } = useAccount();
+  const closed = !powers?.publish;
   const [signingIn, setSigningIn] = useState(false);
   // undefined while loading; null when nothing of this story is published.
   const [pub, setPub] = useState<MyPublication | null>();
@@ -180,7 +212,12 @@ function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClo
 
   return (
     <Modal title="Publicar na comunidade" onClose={onClose} wide>
-      {pub === null && (
+      {closed && (
+        <div className="publish-note">
+          <p>Publicar e atualizar estão indisponíveis no momento. O que já está na comunidade continua lá, e você pode tirar do ar quando quiser.</p>
+        </div>
+      )}
+      {!closed && pub === null && (
         <div className="publish-note">
           <p>Qualquer pessoa vai poder ler os capítulos que você publicar, mesmo sem conta, com a assinatura <strong>@{handle}</strong>.</p>
           <p>Publique a partir do primeiro capítulo pronto e vá acrescentando os outros. Mudar o texto depois não muda o que os leitores veem até você atualizar.</p>
@@ -197,7 +234,7 @@ function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClo
         </div>
       )}
 
-      {pub && detailsChanged(pub, story) && (
+      {!closed && pub && detailsChanged(pub, story) && (
         <div className="publish-details">
           <span>Os dados da história ou a aparência do livro mudaram, e os leitores ainda veem como era.</span>
           <button className="btn btn-sm btn-outline" disabled={!!busy} onClick={updateDetails}>
@@ -222,12 +259,12 @@ function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClo
                   </span>
                 </span>
                 <span className="publish-actions">
-                  {!live && (
+                  {!closed && !live && (
                     <button className="btn btn-sm btn-primary" disabled={!!busy || !c.wordCount} onClick={() => publish(c)}>
                       {busy === c.id ? 'Publicando…' : 'Publicar'}
                     </button>
                   )}
-                  {isChanged && (
+                  {!closed && isChanged && (
                     <button className="btn btn-sm btn-outline" disabled={!!busy} onClick={() => publish(c)}>
                       {busy === c.id ? 'Atualizando…' : 'Atualizar'}
                     </button>
@@ -250,7 +287,7 @@ function PublishDialog({ story, chapters, beforeSave, onClose }: Props & { onClo
             Tirar a história do ar
           </button>
         )}
-        {changed.length > 1 && (
+        {!closed && changed.length > 1 && (
           <button className="btn btn-outline" disabled={!!busy} onClick={() => updateAll(changed)}>
             {busy === 'all' ? 'Atualizando…' : `Atualizar os ${changed.length}`}
           </button>
