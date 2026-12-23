@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isInTrash } from '../db';
 import { Icon } from './Icon';
@@ -32,7 +32,7 @@ export function statusText(a: AccountState): string {
 }
 
 /** Link to the settings page (theme, sheet color, profile). */
-function SettingsLink() {
+export function SettingsLink() {
   return (
     <Link to="/configuracoes" className="icon-btn" aria-label="Configurações" title="Configurações">
       <Icon name="settings" size={20} stroke={1.8} />
@@ -40,8 +40,12 @@ function SettingsLink() {
   );
 }
 
-/** "Entrar" button, or the author's photo with the account menu once signed in. */
-export function AccountMenu() {
+/**
+ * "Entrar" button, or the author's photo with the account menu once signed in.
+ * As a `tab`, it is the middle of the phone's bottom bar, and the link to the
+ * settings is left to the top of the page.
+ */
+export function AccountMenu({ tab }: { tab?: boolean }) {
   const account = useAccount();
   const [open, setOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -60,14 +64,26 @@ export function AccountMenu() {
     };
   }, [open]);
 
-  if (!account.configured) return <SettingsLink />;
+  if (!account.configured) {
+    if (!tab) return <SettingsLink />;
+    return (
+      <NavLink to="/configuracoes" className="tabbar-item">
+        <Icon name="settings" size={24} stroke={1.7} />
+        Ajustes
+      </NavLink>
+    );
+  }
 
   if (!account.email) {
     return (
       <>
-        <SettingsLink />
-        <button className="btn btn-outline" onClick={() => setSigningIn(true)} title={account.linked ? 'Entre de novo para continuar sincronizando' : undefined}>
-          <Icon name="user" size={16} />
+        {!tab && <SettingsLink />}
+        <button
+          className={tab ? 'tabbar-item' : 'btn btn-outline'}
+          onClick={() => setSigningIn(true)}
+          title={account.linked ? 'Entre de novo para continuar sincronizando' : undefined}
+        >
+          <Icon name="user" size={tab ? 24 : 16} stroke={tab ? 1.7 : 2} />
           {account.linked ? 'Entrar de novo' : 'Entrar'}
         </button>
         {signingIn && <SignInDialog onClose={() => setSigningIn(false)} />}
@@ -78,14 +94,17 @@ export function AccountMenu() {
   return (
     <div className="account" ref={ref}>
       <button
-        className={`icon-btn account-btn is-${account.status}`}
-        aria-label={`Conta: ${account.email}`}
+        className={`${tab ? 'tabbar-item' : 'icon-btn'} account-btn is-${account.status}`}
+        aria-label={`${tab ? 'Perfil' : 'Conta'}: ${account.email}`}
         aria-expanded={open}
         title={statusText(account)}
         onClick={() => setOpen((o) => !o)}
       >
-        <Avatar profile={account.profile} email={account.email} size={38} />
-        <span className="account-dot" aria-hidden="true" />
+        <span className="account-face">
+          <Avatar profile={account.profile} email={account.email} size={tab ? 28 : 38} />
+          <span className="account-dot" aria-hidden="true" />
+        </span>
+        {tab && 'Perfil'}
       </button>
       {open && (
         <AccountCard

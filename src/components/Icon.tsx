@@ -16,6 +16,7 @@ const PATHS = {
   edit: 'M4 20h4L19 9l-4-4L4 16z M14 6l4 4',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
   panel: 'M4 5h16v14H4z M15 5v14',
+  home: 'M4 11l8-7 8 7 M6 9.5V20h12V9.5 M10 20v-6h4v6',
   book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h11',
   users: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1 M13.5 7.5a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M17 11a3 3 0 0 0 0-6 M21 19v-1a4 4 0 0 0-3-3.9',
   layout: 'M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z',
