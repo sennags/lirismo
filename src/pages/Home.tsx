@@ -12,6 +12,7 @@ import {
   getFeatured,
   listFeed,
   listShelves,
+  useCoverUpdates,
   useFeedCover,
   type Collection,
   type FeedCursor,
@@ -92,6 +93,13 @@ export function Home() {
       },
     );
   }, [collection, account.configured]);
+
+  // The author changed a cover and came here before it went up.
+  useCoverUpdates((cover) => {
+    const patch = (item: FeedItem) => (item.id === cover.id ? { ...item, ...cover } : item);
+    setFeed((old) => old?.map(patch) ?? old);
+    if (lastFeatured) setFeatured((lastFeatured = patch(lastFeatured)));
+  });
 
   async function loadMore() {
     if (!next || !feed) return;

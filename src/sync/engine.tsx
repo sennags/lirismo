@@ -2,10 +2,11 @@ import Dexie, { type Table } from 'dexie';
 import type { Session } from '@supabase/supabase-js';
 import { db, purgeTrash, type Chapter, type Story } from '../db';
 import { ask, tell } from '../components/Ask';
-import { COVER_MAX_BYTES, shrinkCover } from '../lib/image';
+import { blobHash, COVER_MAX_BYTES, shrinkCover } from '../lib/image';
 import { chapterName, plural } from '../lib/text';
 import { markFromSync, onLocalChanges, SYNCED_TABLES, type ChangeKey, type SyncedTable } from './middleware';
-import { supabase } from './supabase';
+import { refused, supabase } from './supabase';
+import { noteCover, recheckCovers, refreshCovers } from './community';
 import { forgetPhoto, loadHandle, profileFrom, type Profile } from './profile';
 
 /*
@@ -123,11 +124,6 @@ onLocalChanges((changes) => {
 
 /* ---------- Covers ---------- */
 
-async function blobHash(blob: Blob) {
-  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 const coverPath = (storyId: string) => `${linkedUser}/${storyId}`;
 
 /** A chapter's image sits next to the covers, under this name. schema.sql counts them apart by the prefix. */
@@ -166,12 +162,6 @@ async function leaveCoverOut(storyId: string, out: boolean) {
   const left = await coversLeftOut();
   if (out === left.includes(storyId)) return;
   await setMeta('coversLeftOut', out ? [...left, storyId] : left.filter((id) => id !== storyId));
-}
-
-/** Storage turned the file down for good (a rule or its size), not a network or session hiccup. */
-function refused(err: unknown) {
-  const status = (err as { status?: unknown } | null)?.status;
-  return typeof status === 'number' && status >= 400 && status < 500 && ![401, 408, 429].includes(status);
 }
 
 /**
@@ -360,6 +350,7 @@ async function push() {
     if (error && !isTooBig(error)) throw error;
     if (error) await pushOneByOne(sent, rows);
     else await markSent(sent);
+    for (const r of rows) if (r.kind === 'stories') noteCover(r.id, r.data);
     setState(await countPending());
   }
 }
@@ -428,7 +419,8 @@ async function remoteCover(storyId: string, data: Record<string, unknown>): Prom
   if (data.coverOnlyHere) return { blob: local?.coverImage, same: true };
   if (typeof data.coverPath !== 'string') return { same: !local?.coverImage };
   if (local?.coverImage && (await syncDb.covers.get(storyId))?.hash === data.coverHash) return { blob: local.coverImage, same: true };
-  const { data: blob, error } = await supabase!.storage.from('covers').download(data.coverPath);
+  // Same address for every cover: without the hash, the browser may hand back the old one.
+  const { data: blob, error } = await supabase!.storage.from('covers').download(data.coverPath, { cacheNonce: String(data.coverHash) });
   if (error || !blob) return { blob: local?.coverImage, same: true };
   await syncDb.covers.put({ storyId, hash: String(data.coverHash) });
   return { blob, same: false };
@@ -504,6 +496,7 @@ async function pull(fromStart = false) {
     if (error) throw error;
     const rows = data as Row[];
     rows.forEach((r) => seen.add(recordKey(r.kind, r.id)));
+    for (const r of rows) if (r.kind === 'stories') noteCover(r.id, r.data);
     if (rows.length) {
       await applyRemote(rows);
       rev = rows[rows.length - 1].rev;
@@ -638,6 +631,12 @@ async function warnLeftOut() {
   });
 }
 
+/** Stories whose latest version is not on the server yet (just edited, the account full, or over the size limit). */
+async function waitingStories() {
+  const items = [...(await syncDb.outbox.toArray()), ...(await syncDb.held.toArray())];
+  return new Set(items.filter((i) => i.kind === 'stories').map((i) => i.id));
+}
+
 async function syncOnce(force: boolean) {
   if (!supabase || !linkedUser || session?.user.id !== linkedUser) return;
   if (!navigator.onLine) return setState({ status: 'offline' });
@@ -662,6 +661,7 @@ async function syncOnce(force: boolean) {
     else await pull();
     await setMeta('pulledAt', Date.now());
     await queueOldCovers();
+    await refreshCovers(linkedUser, await waitingStories(), await coversLeftOut());
     await fetchBanners();
     setState({ status: fullAt ? 'full' : 'synced', lastSync: Date.now(), ...(await countPending()) });
     if (fullAt) warnFull();
@@ -720,6 +720,7 @@ async function link(userId: string) {
   await setMeta('userId', userId);
   await setMeta('lastRev', 0);
   await setMeta('merging', true);
+  recheckCovers();
   setState({ linked: true });
 }
 

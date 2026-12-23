@@ -1,21 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { db, type Chapter, type Story } from '../db';
 import { useCoverUrl } from '../components/Cover';
 import { sheetLook } from '../lib/bookLook';
 import { toGenre } from '../lib/genres';
-import { coverThumb } from '../lib/image';
+import { blobHash, coverThumb, thumbHash } from '../lib/image';
 import { plainText } from '../lib/text';
-import { supabase } from './supabase';
+import { refused, supabase } from './supabase';
 
 /*
  * The community: stories authors chose to publish, readable by anyone, even
  * without an account (tables `publications` and `published_chapters`, in
  * supabase/schema.sql). Publishing copies the chapter: what readers see
- * changes only when the author updates it. The cover image, when there is
- * one, is a copy at covers/{user_id}/publicada-{storyId}, and a chapter's
- * image, at covers/{user_id}/pubcap-{chapterId}: the only files of the bucket
- * anyone can read, while something published points to them.
+ * changes only when the author updates it, except the cover, which follows
+ * the story by itself (refreshCovers). The cover image, when there is one, is
+ * a copy at covers/{user_id}/publicada-{storyId}, and a chapter's image, at
+ * covers/{user_id}/pubcap-{chapterId}: the only files of the bucket anyone
+ * can read, while something published points to them.
  */
 
 export type Publication = {
@@ -195,6 +196,8 @@ const bannerPath = (userId: string, chapterId: string) => `${userId}/pubcap-${ch
 
 const DETAIL_FIELDS = 'title, synopsis, genre, cover_color, book_font, title_style';
 
+const publishedColor = (color: string | null) => (color && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '#2F4A3F');
+
 /** The story as its publication keeps it, images aside. */
 function storyDetails(story: Story) {
   const look = sheetLook(story);
@@ -202,7 +205,7 @@ function storyDetails(story: Story) {
     title: story.title.trim().slice(0, 200) || 'Sem título',
     synopsis: story.synopsis.slice(0, 2000),
     genre: toGenre(story.genre) as string,
-    cover_color: /^#[0-9A-Fa-f]{6}$/.test(story.coverColor) ? story.coverColor : '#2F4A3F',
+    cover_color: publishedColor(story.coverColor),
     book_font: look.font as string,
     title_style: look.title as string,
   };
@@ -224,19 +227,13 @@ export const chapterChanged = (live: PublishedChapterInfo, chapter: Chapter) =>
  * A cover image Storage refuses is left out: the story shows its color.
  */
 export async function savePublication(userId: string, authorName: string, story: Story): Promise<string> {
-  let cover: string | null = null;
-  let thumb = '';
+  // Whatever goes wrong with the cover here, the next sync puts right.
+  coversDue = true;
+  let image = NO_IMAGE;
   if (story.coverImage) {
-    const { error } = await supabase!.storage
-      .from('covers')
-      .upload(coverPath(userId, story.id), story.coverImage, { upsert: true, contentType: story.coverImage.type || 'image/jpeg' });
+    const { error, ...sent } = await uploadCover(userId, story.id, story.coverImage);
     if (error) console.warn('Capa publicada', error);
-    else {
-      cover = coverPath(userId, story.id);
-      covers.delete(cover);
-      // Without it the Home downloads the whole cover: no reason not to publish.
-      thumb = await coverThumb(story.coverImage).catch(() => '');
-    }
+    image = sent;
   }
   const { data, error } = await supabase!
     .from('publications')
@@ -244,8 +241,7 @@ export async function savePublication(userId: string, authorName: string, story:
       {
         story_id: story.id,
         ...storyDetails(story),
-        cover_path: cover,
-        cover_thumb: thumb,
+        ...image,
         author_name: authorName.slice(0, 60),
       },
       { onConflict: 'user_id,story_id' },
@@ -253,8 +249,146 @@ export async function savePublication(userId: string, authorName: string, story:
     .select('id')
     .single();
   if (error) throw error;
-  if (!cover) await supabase!.storage.from('covers').remove([coverPath(userId, story.id)]);
+  if (!image.cover_path) await supabase!.storage.from('covers').remove([coverPath(userId, story.id)]);
   return data.id;
+}
+
+type PublishedImage = { cover_path: string | null; cover_thumb: string };
+const NO_IMAGE: PublishedImage = { cover_path: null, cover_thumb: '' };
+
+/** Copies the cover to where readers can see it, and makes the small one. With an `error`, there is no image to show. */
+async function uploadCover(userId: string, storyId: string, image: Blob): Promise<PublishedImage & { error?: unknown }> {
+  const path = coverPath(userId, storyId);
+  // Same address for every cover: the browser has to ask whether it changed.
+  const { error } = await supabase!.storage
+    .from('covers')
+    .upload(path, image, { upsert: true, contentType: image.type || 'image/jpeg', cacheControl: '0' });
+  if (error) return { ...NO_IMAGE, error };
+  covers.delete(path);
+  // Without it the Home downloads the whole cover: no reason not to publish.
+  return { cover_path: path, cover_thumb: await coverThumb(image, await blobHash(image)).catch(() => '') };
+}
+
+/* ---------- Covers that changed after publishing ---------- */
+
+/*
+ * The cover readers see follows the story without the author asking. After
+ * each sync that brought or sent a new cover, and once per page load,
+ * refreshCovers compares what is published with the account's own copy of the
+ * story (`records`). Nothing about it is kept on the device: a try that
+ * failed (offline, or the page closed halfway) is simply still different the
+ * next time, on whatever device syncs first.
+ */
+
+let coversDue = true;
+/** The cover of each story as last seen going up or coming down, so other edits do not ask for a check. */
+const seenCovers = new Map<string, string>();
+
+/** The sync sent or received this story (`data` as the server keeps it). */
+export function noteCover(storyId: string, data: Record<string, unknown> | null) {
+  if (!data) return;
+  const cover = JSON.stringify([data.coverHash, data.coverColor, data.coverOnlyHere]);
+  if (seenCovers.get(storyId) === cover) return;
+  seenCovers.set(storyId, cover);
+  coversDue = true;
+}
+
+/** Another account came in: its covers were not checked yet. */
+export const recheckCovers = () => void (coversDue = true);
+
+type SyncedCover = { id: string; path: string | null; hash: string | null; color: string | null; only_here: string | null; trashed: string | null };
+export type CoverUpdate = Pick<Publication, 'id' | 'cover_color' | 'cover_path' | 'cover_thumb'>;
+
+/**
+ * Brings the published covers in line with the stories. Only the cover's
+ * columns change, so the story keeps its date and its place on the Home, and
+ * nothing else the author has yet to update goes along.
+ *
+ * `waiting`: stories with changes the server does not have yet; they are
+ * noted again when they go up. `onlyHere`: stories whose cover Storage
+ * refused, which only this device has.
+ */
+export async function refreshCovers(userId: string, waiting: Set<string>, onlyHere: string[]) {
+  if (!coversDue) return;
+  coversDue = false;
+  try {
+    const { data: pubs, error } = await supabase!
+      .from('publications')
+      .select('id, story_id, cover_color, cover_path, cover_thumb')
+      .eq('user_id', userId);
+    if (error) throw error;
+    const mine = (pubs as (CoverUpdate & { story_id: string })[]).filter((p) => !waiting.has(p.story_id));
+    if (!mine.length) return;
+    const { data: stories, error: failed } = await supabase!
+      .from('records')
+      .select('id, path:data->>coverPath, hash:data->>coverHash, color:data->>coverColor, only_here:data->>coverOnlyHere, trashed:data->>deletedAt')
+      .eq('user_id', userId)
+      .eq('kind', 'stories')
+      .eq('deleted', false)
+      .in('id', mine.map((p) => p.story_id));
+    if (failed) throw failed;
+    for (const pub of mine) {
+      const story = (stories as SyncedCover[]).find((s) => s.id === pub.story_id);
+      if (!story || story.trashed) continue;
+      try {
+        await refreshCover(userId, pub, story, onlyHere.includes(story.id));
+      } catch (err) {
+        console.warn('Atualizar a capa publicada', err);
+        coversDue = true;
+      }
+    }
+  } catch (err) {
+    console.warn('Conferir as capas publicadas', err);
+    coversDue = true;
+  }
+}
+
+async function refreshCover(userId: string, pub: CoverUpdate, story: SyncedCover, onlyHere: boolean) {
+  // The new cover is on another device, which will publish it.
+  if (story.only_here && !onlyHere) return;
+  const color = publishedColor(story.color);
+  const local = (await db.stories.get(story.id))?.coverImage;
+  const hash = story.only_here ? local && (await blobHash(local)) : story.path ? story.hash : undefined;
+
+  let image: PublishedImage = NO_IMAGE;
+  if (hash && pub.cover_path && thumbHash(pub.cover_thumb) === hash) image = pub;
+  else if (hash) {
+    const blob = await coverWithHash(userId, story.id, hash, local);
+    if (!blob) return console.warn('Capa nova ainda não está neste aparelho', story.id);
+    const { error, ...sent } = await uploadCover(userId, story.id, blob);
+    // Refused for good (the account's limit): the color shows, as when publishing.
+    if (error && !refused(error)) throw error;
+    image = sent;
+  }
+  if (color === pub.cover_color && image.cover_path === pub.cover_path && image.cover_thumb === pub.cover_thumb) return;
+
+  const changes = { cover_color: color, cover_path: image.cover_path, cover_thumb: image.cover_thumb };
+  // An update, never an upsert: a story taken down meanwhile stays down.
+  const { data, error } = await supabase!.from('publications').update(changes).eq('id', pub.id).select('id');
+  if (error) throw error;
+  if (!data.length || !image.cover_path) await supabase!.storage.from('covers').remove([coverPath(userId, story.id)]);
+  if (data.length) window.dispatchEvent(new CustomEvent<CoverUpdate>(COVER_EVENT, { detail: { id: pub.id, ...changes } }));
+}
+
+/** The image itself: the one on this device, or the account's copy. Never another one than `hash`. */
+async function coverWithHash(userId: string, storyId: string, hash: string, local: Blob | undefined): Promise<Blob | undefined> {
+  if (local && (await blobHash(local)) === hash) return local;
+  const { data, error } = await supabase!.storage.from('covers').download(`${userId}/${storyId}`, { cacheNonce: hash });
+  if (error && !refused(error)) throw error;
+  return data && (await blobHash(data)) === hash ? data : undefined;
+}
+
+const COVER_EVENT = 'lirismo:capa-publicada';
+
+/** Tells an open page that one of the author's published covers changed. */
+export function useCoverUpdates(onUpdate: (update: CoverUpdate) => void) {
+  const latest = useRef(onUpdate);
+  latest.current = onUpdate;
+  useEffect(() => {
+    const listen = (e: Event) => latest.current((e as CustomEvent<CoverUpdate>).detail);
+    window.addEventListener(COVER_EVENT, listen);
+    return () => window.removeEventListener(COVER_EVENT, listen);
+  }, []);
 }
 
 /**
@@ -407,26 +541,31 @@ export function publishableDoc(input: JSONContent, depth = 0): JSONContent {
 
 const covers = new Map<string, Promise<Blob | undefined>>();
 
-/** The cover of a published story, or the image of a chapter, downloaded once per visit. */
-export function usePublishedCover(path: string | null): Blob | undefined {
+/**
+ * The cover of a published story, or the image of a chapter, downloaded once
+ * per visit. A new cover keeps the address of the old one: `version` (its
+ * hash) tells them apart, here and in the browser's cache.
+ */
+export function usePublishedCover(path: string | null, version?: string): Blob | undefined {
   const [blob, setBlob] = useState<Blob>();
   useEffect(() => {
     if (!path) return setBlob(undefined);
     let alive = true;
-    if (!covers.has(path)) {
+    const key = version ? `${path}?${version}` : path;
+    if (!covers.has(key)) {
       covers.set(
-        path,
+        key,
         supabase!.storage
           .from('covers')
-          .download(path)
+          .download(path, version ? { cacheNonce: version } : undefined)
           .then(({ data }) => data ?? undefined, () => undefined),
       );
     }
-    covers.get(path)!.then((b) => alive && setBlob(b));
+    covers.get(key)!.then((b) => alive && setBlob(b));
     return () => {
       alive = false;
     };
-  }, [path]);
+  }, [path, version]);
   return blob;
 }
 

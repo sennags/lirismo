@@ -34,5 +34,11 @@ export const EMAIL_LOGIN = !!supabase && import.meta.env.VITE_EMAIL_LOGIN === 't
  */
 export const TURNSTILE_SITE_KEY = (EMAIL_LOGIN && (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)) || undefined;
 
+/** Storage turned the file down for good (a rule or its size), not a network or session hiccup. */
+export function refused(err: unknown) {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+}
+
 /** Where links from e-mails and Google send the author back to. */
 export const appUrl = () => window.location.origin + window.location.pathname;
