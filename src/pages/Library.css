@@ -309,6 +309,26 @@
   outline-offset: 4px;
 }
 
+/* The trash, beside the account in the top bar */
+.trash-link {
+  position: relative;
+}
+.trash-count {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--wall-ink);
+  color: var(--wall);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
 .wall-foot {
   display: flex;
   flex-wrap: wrap;
@@ -381,5 +401,18 @@
 @media (prefers-reduced-motion: reduce) {
   .shelf-new {
     transition: none;
+  }
+}
+
+/* The trash takes room in the top bar: on a phone "Entrar" goes without its icon, and on the narrowest ones only the logo leads home. */
+@media (max-width: 420px) {
+  .topbar-account:has(.trash-link) > .btn svg {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .topbar-nav:has(+ .topbar-account .trash-link) {
+    visibility: hidden;
+    width: 0;
   }
 }
