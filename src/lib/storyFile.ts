@@ -9,6 +9,7 @@ import { SYNCED_TABLES } from '../sync/middleware';
 import { copyOf, readStory, tablesOf, taken, written, type Bundle } from '../sync/stash';
 import { BOOK_FONTS, TITLE_STYLES } from './bookLook';
 import { BANNER_HEIGHT, BANNER_WIDTH, COVER_MAX_BYTES, dataUrl, fillJpeg, shrinkCover } from './image';
+import { lock, unlock, type Locked } from './lock';
 import { countWords, plainText } from './text';
 
 /*
@@ -30,9 +31,9 @@ const MAX_RECORDS = 50_000;
 const MAX_RECORD_BYTES = 5 * 1024 * 1024;
 const MAX_VERSIONS = 2;
 
-/** `big`: over the size limit. `newer`: made by a later app. `broken`: anything else that is not our file. */
+/** `big`: over the size limit. `newer`: made by a later app. `locked`: needs a password; `password`: not that one. `broken`: anything else that is not our file. */
 export class StoryFileError extends Error {
-  constructor(readonly reason: 'big' | 'newer' | 'broken') {
+  constructor(readonly reason: 'big' | 'newer' | 'locked' | 'password' | 'broken') {
     super(reason);
   }
 }
@@ -43,8 +44,8 @@ const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null &
 
 /* ---------- Saving ---------- */
 
-/** The file with every story in the library, and how many images could not go along. */
-export async function makeStoryFile() {
+/** The file with every story in the library, locked if there is a password, and how many images could not go along. */
+export async function makeStoryFile(password?: string) {
   const stories = (await db.stories.orderBy('updatedAt').reverse().toArray()).filter((s) => !isInTrash(s));
   const parts: string[] = [`{"app":"${APP}","format":${FORMAT},"savedAt":${Date.now()},"stories":[`];
   let missing = 0;
@@ -71,9 +72,11 @@ export async function makeStoryFile() {
     parts.push(`${count++ ? ',' : ''}${JSON.stringify(bundle)}`);
   }
   parts.push(']}');
-  const blob = new Blob(parts, { type: 'application/json' });
+  const type = 'application/json';
+  let blob = new Blob(parts, { type });
+  if (password) blob = new Blob([JSON.stringify({ app: APP, format: FORMAT, locked: await lock(blob, password) })], { type });
   // Opened as it will be one day: a file that could not come back must not pass for a copy.
-  const back = await openStoryFile(blob);
+  const back = await openStoryFile(blob, password);
   if (back.length !== count) throw broken();
   return { blob, name: `lirismo-${new Date().toLocaleDateString('sv-SE')}.json`, missing };
 }
@@ -315,17 +318,39 @@ export type Fate = 'new' | 'here' | 'trashed' | 'copy';
 type Images = { cover?: unknown; banners: Map<string, unknown> };
 export type FileStory = { bundle: Bundle; images: Images; fate: Fate; words: number };
 
-/** Reads a file. Either all of it makes sense or it throws a StoryFileError; nothing is written. */
-export async function openStoryFile(file: Blob): Promise<FileStory[]> {
-  if (file.size > MAX_FILE_BYTES) throw new StoryFileError('big');
+function parse(text: string): Raw {
   let data: unknown;
   try {
-    data = JSON.parse(await file.text());
+    data = JSON.parse(text);
   } catch {
     throw broken();
   }
   if (!isObject(data) || data.app !== APP || typeof data.format !== 'number') throw broken();
   if (data.format > FORMAT) throw new StoryFileError('newer');
+  return data;
+}
+
+function isBase64(v: unknown, length?: number) {
+  if (typeof v !== 'string' || (length && v.length !== length)) return false;
+  try {
+    return !!atob(v);
+  } catch {
+    return false;
+  }
+}
+
+/** Reads a file. Either all of it makes sense or it throws a StoryFileError; nothing is written. */
+export async function openStoryFile(file: Blob, password?: string): Promise<FileStory[]> {
+  if (file.size > MAX_FILE_BYTES) throw new StoryFileError('big');
+  let data = parse(await file.text());
+  if (data.locked !== undefined) {
+    const { locked } = data;
+    if (!isObject(locked) || !isBase64(locked.salt, 24) || !isBase64(locked.iv, 16) || !isBase64(locked.data)) throw broken();
+    if (!password) throw new StoryFileError('locked');
+    const text = await unlock(locked as Locked, password);
+    if (text === null) throw new StoryFileError('password');
+    data = parse(text);
+  }
   if (!Array.isArray(data.stories)) throw broken();
 
   // The whole file is checked before any of it is used.

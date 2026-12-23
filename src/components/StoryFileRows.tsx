@@ -1,18 +1,19 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isInTrash } from '../db';
 import { save } from '../lib/download';
+import { isLeakedPassword } from '../lib/leakedPassword';
 import { bringFromFile, makeStoryFile, mayNotFit, openStoryFile, StoryFileError, type Fate, type FileStory } from '../lib/storyFile';
 import { plural } from '../lib/text';
 import { accountRead } from '../sync/engine';
-import { useAccount } from './AccountDialogs';
+import { LEAKED_PASSWORD, MIN_PASSWORD, useAccount } from './AccountDialogs';
 import { ask, tell } from './Ask';
 import { Modal } from './Modal';
 import './StoryFileRows.css';
 
 const images = (n: number) => plural(n, 'imagem não pôde ir junto', 'imagens não puderam ir junto');
 
-const OPEN_ERROR: Record<StoryFileError['reason'], string> = {
+const OPEN_ERROR: Record<Exclude<StoryFileError['reason'], 'locked' | 'password'>, string> = {
   big: 'Ele é grande demais para o Lirismo abrir.',
   newer: 'Ele foi feito por uma versão mais nova do Lirismo. Recarregue a página e tente de novo.',
   broken: 'Ele não foi feito pelo Lirismo ou está estragado. Nada foi trazido.',
@@ -24,17 +25,22 @@ const accountUnread = () =>
     ? 'O Lirismo precisa ver antes o que já está na sua conta, e não conseguiu. Confira se você está na conta e tente de novo daqui a pouco.'
     : 'Sem conexão com a internet. O Lirismo precisa ver antes o que já está na sua conta.';
 
+const openError = (err: unknown) => OPEN_ERROR[err instanceof StoryFileError && err.reason in OPEN_ERROR ? (err.reason as keyof typeof OPEN_ERROR) : 'broken'];
+
 /** Configurações → Conta, with or without an account: the stories in a file, out and back in. */
 export function StoryFileRows() {
   const count = useLiveQuery(() => db.stories.filter((s) => !isInTrash(s)).count(), []);
   const [busy, setBusy] = useState<'save' | 'open' | null>(null);
   const [found, setFound] = useState<FileStory[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [locked, setLocked] = useState<File | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  async function download() {
+  async function download(password?: string) {
+    setSaving(false);
     setBusy('save');
     try {
-      const file = await makeStoryFile();
+      const file = await makeStoryFile(password);
       save(file.blob, file.name);
       if (file.missing) {
         await tell({ title: 'Faltou imagem no arquivo', message: `Os textos estão todos lá, mas ${images(file.missing)}.` });
@@ -58,16 +64,21 @@ export function StoryFileRows() {
         tell({ title: 'Não deu para abrir o arquivo', message: accountUnread() });
         return;
       }
-      const stories = await openStoryFile(file);
-      if (stories.length) setFound(stories);
-      else tell({ title: 'Arquivo vazio', message: 'Não há nenhuma história nele.' });
+      show(await openStoryFile(file));
     } catch (err) {
+      if (err instanceof StoryFileError && err.reason === 'locked') return setLocked(file);
       console.warn('Abrir o arquivo falhou', err);
-      tell({ title: 'Não deu para abrir o arquivo', message: OPEN_ERROR[err instanceof StoryFileError ? err.reason : 'broken'] });
+      tell({ title: 'Não deu para abrir o arquivo', message: openError(err) });
     } finally {
       setBusy(null);
     }
   }
+
+  const show = (stories: FileStory[]) => {
+    setLocked(null);
+    if (stories.length) setFound(stories);
+    else tell({ title: 'Arquivo vazio', message: 'Não há nenhuma história nele.' });
+  };
 
   return (
     <>
@@ -75,9 +86,9 @@ export function StoryFileRows() {
         <div>
           <h2>Baixar minhas histórias</h2>
           <p>Um arquivo com todas as histórias da sua biblioteca, para guardar onde quiser.</p>
-          <small>Ele não tem senha e leva também as fichas e as versões anteriores: guarde num lugar só seu. As da lixeira não vão.</small>
+          <small>Leva também as fichas e as versões anteriores, e pode ter uma senha. As da lixeira não vão.</small>
         </div>
-        <button className="wall-btn" disabled={!count || !!busy} onClick={download}>{busy === 'save' ? 'Preparando…' : 'Baixar'}</button>
+        <button className="wall-btn" disabled={!count || !!busy} onClick={() => setSaving(true)}>{busy === 'save' ? 'Preparando…' : 'Baixar'}</button>
       </div>
       <div>
         <div>
@@ -100,8 +111,106 @@ export function StoryFileRows() {
           }}
         />
       </div>
+      {saving && <SaveDialog onSave={download} onClose={() => setSaving(false)} />}
+      {locked && <UnlockDialog file={locked} onOpen={show} onClose={() => setLocked(null)} />}
       {found && <BringDialog stories={found} onClose={() => setFound(null)} />}
     </>
+  );
+}
+
+/**
+ * The file's password. Shown as it is typed, since a wrong one cannot be
+ * recovered, and not a password field: the browser would offer to save it over
+ * the one of the author's account.
+ */
+function PasswordInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <input
+      className="input"
+      autoFocus
+      autoComplete="off"
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      maxLength={200}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+/** Before downloading: with a password, or knowingly without one. */
+function SaveDialog({ onSave, onClose }: { onSave: (password?: string) => void; onClose: () => void }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password.length < MIN_PASSWORD) return setError(`A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`);
+    if (password !== password.trim()) return setError('Tire o espaço do começo ou do fim da senha.');
+    setBusy(true);
+    if (await isLeakedPassword(password)) {
+      setBusy(false);
+      return setError(LEAKED_PASSWORD);
+    }
+    onSave(password);
+  }
+
+  return (
+    <Modal title="Baixar minhas histórias" onClose={onClose}>
+      <form className="account-form" onSubmit={submit}>
+        <p className="account-intro">Com uma senha, só quem souber qual é abre o arquivo. Sem ela, qualquer pessoa que pegar o arquivo lê as suas histórias.</p>
+        <label className="field">
+          <span>Senha do arquivo</span>
+          <PasswordInput value={password} onChange={setPassword} />
+          <small className="account-hint">Pelo menos {MIN_PASSWORD} caracteres, diferente da senha da conta. Anote: se você esquecer, ninguém consegue abrir o arquivo, nem o Lirismo.</small>
+        </label>
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onSave()}>Baixar sem senha</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Um instante…' : 'Baixar com senha'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function UnlockDialog({ file, onOpen, onClose }: { file: File; onOpen: (stories: FileStory[]) => void; onClose: () => void }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!password.trim()) return setError('Escreva a senha do arquivo.');
+    setBusy(true);
+    setError('');
+    try {
+      // Without the space a phone's keyboard adds at the end.
+      onOpen(await openStoryFile(file, password.trim()));
+    } catch (err) {
+      setBusy(false);
+      if (err instanceof StoryFileError && err.reason === 'password') return setError('Não abriu. Confira a senha, com maiúsculas e minúsculas. Se ela estiver certa, o arquivo está estragado.');
+      setError(openError(err));
+    }
+  }
+
+  return (
+    <Modal title="Este arquivo tem senha" onClose={busy ? undefined : onClose}>
+      <form className="account-form" onSubmit={submit}>
+        <label className="field">
+          <span>Senha do arquivo</span>
+          <PasswordInput value={password} onChange={setPassword} />
+          <small className="account-hint">A que foi escolhida ao baixar, e não a da conta.</small>
+        </label>
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancelar</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Abrindo…' : 'Abrir'}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
