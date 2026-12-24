@@ -8,6 +8,52 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Lirismo</title>
+    <script>
+      // The app's files may fail to load, and a browser can keep a bad answer for hours (it happened right
+      // after a release). While the opening screen is up: ask the server for them again, past the browser's
+      // copy, and then reload. The CSP allows this script by its hash, in public/_headers.
+      (function () {
+        var KEY = 'lirismo:reabrir';
+        var started = false;
+        var tries = 0;
+        function again() {
+          tries++;
+          var files = document.querySelectorAll('script[src*="/assets/"], link[rel="stylesheet"][href*="/assets/"]');
+          Promise.all(
+            Array.from(files, function (file) {
+              return fetch(file.src || file.href, { cache: 'reload' }).then(function (answer) {
+                if (!answer.ok || /html/.test(answer.headers.get('content-type'))) throw new Error(answer.url);
+                return answer.blob();
+              });
+            }),
+          ).then(reload, function () {
+            if (tries < 5) setTimeout(again, tries * 2000);
+          });
+        }
+        function reload() {
+          try {
+            // Three times at most, so it never goes round in circles. src/lib/opening.ts starts the count over.
+            var times = Number(sessionStorage.getItem(KEY)) + 1;
+            if (times > 3) return;
+            sessionStorage.setItem(KEY, times);
+            location.reload();
+          } catch (e) {
+            // Storage blocked: the opening screen asks to reload.
+          }
+        }
+        addEventListener(
+          'error',
+          function (e) {
+            var url = e.target.src || e.target.href || '';
+            if (started || !/^(SCRIPT|LINK)$/.test(e.target.tagName) || url.indexOf('/assets/') < 0) return;
+            if (document.readyState !== 'loading' && !document.getElementById('abertura')) return;
+            started = true;
+            setTimeout(again, 500);
+          },
+          true,
+        );
+      })();
+    </script>
     <script src="/tema.js"></script>
   </head>
   <body>
