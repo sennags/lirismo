@@ -11,6 +11,7 @@ import { TopBar } from '../components/TopBar';
 import { openingLabel, sheetLook, type BookFont, type TitleStyle } from '../lib/bookLook';
 import { EMPTY_WALL, knownColor, useVividColor } from '../lib/coverColor';
 import { thumbHash } from '../lib/image';
+import { useOpening } from '../lib/opening';
 import { chapterLabel, chapterName, plural } from '../lib/text';
 import { duration, markRead, minutesOf, useReadingProgress } from '../lib/reading';
 import { setSettings, THEME_LABEL, useSettings, type Theme } from '../lib/settings';
@@ -36,6 +37,7 @@ export function Read() {
   // undefined while loading; null when it is not (or no longer) published.
   const [story, setStory] = useState<Loaded | null>();
   const [failed, setFailed] = useState(false);
+  useOpening(story === undefined && !failed);
 
   useEffect(() => {
     if (!supabase) return setStory(null);
@@ -294,6 +296,7 @@ function Moderate({ publication: p, onTakenDown }: { publication: Publication; o
 function ChapterPage({ story, chapterId }: { story: Loaded; chapterId: string }) {
   const { publication: p, chapters } = story;
   const [chapter, setChapter] = useState<PublishedChapter | null>();
+  useOpening(chapter === undefined);
   const index = chapters.findIndex((c) => c.chapter_id === chapterId);
   const prev = chapters[index - 1];
   const next = chapters[index + 1];

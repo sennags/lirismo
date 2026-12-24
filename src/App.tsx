@@ -13,6 +13,7 @@ import { Settings } from './pages/Settings';
 import { AskHost } from './components/Ask';
 import { NewPasswordDialog, useAccount } from './components/AccountDialogs';
 import { ChooseHandleDialog } from './components/HandleField';
+import { startOpening } from './lib/opening';
 import { keepStorage } from './lib/persist';
 import { startSync } from './sync/engine';
 
@@ -22,6 +23,7 @@ export function App() {
   // Runs after <AskHost /> is ready, since signing in may ask about this browser's stories.
   // It also empties the trash of anything older than a week.
   useEffect(() => {
+    startOpening();
     startSync();
     keepStorage();
   }, []);

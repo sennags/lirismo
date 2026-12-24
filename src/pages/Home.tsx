@@ -6,6 +6,7 @@ import { Book3D } from '../components/Book3D';
 import { TopBar } from '../components/TopBar';
 import { useAccount } from '../components/AccountDialogs';
 import { EMPTY_WALL, useCoverColor, useVividColor } from '../lib/coverColor';
+import { useOpening } from '../lib/opening';
 import { plural } from '../lib/text';
 import { duration, minutesOf, useReadingProgress } from '../lib/reading';
 import {
@@ -93,6 +94,8 @@ export function Home() {
       },
     );
   }, [collection, account.configured]);
+
+  useOpening(feed === undefined || featured === undefined);
 
   // The author changed a cover and came here before it went up.
   useCoverUpdates((cover) => {
