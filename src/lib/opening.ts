@@ -40,6 +40,12 @@ export function useOpening(loading: boolean) {
 /** The first page is mounted: from here on, the screen leaves when nothing waits. */
 export function startOpening() {
   started = true;
+  try {
+    // The app loaded: index.html may try again as many times the next time it does not.
+    sessionStorage.removeItem('lirismo:reabrir');
+  } catch {
+    // Storage blocked: nothing was counted either.
+  }
   check();
   setTimeout(lift, LONGEST);
 }
