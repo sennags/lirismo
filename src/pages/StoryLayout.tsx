@@ -9,6 +9,7 @@ import { exportPdf } from '../lib/export';
 import { PublishButton } from '../components/PublishDialog';
 import { refreshPageCounts } from '../editor/pageCount';
 import { sheetLook } from '../lib/bookLook';
+import { useOpening } from '../lib/opening';
 import { chapterName } from '../lib/text';
 import './StoryLayout.css';
 
@@ -57,7 +58,9 @@ export function StoryLayout() {
     refreshPageCounts(story, chapters, () => counted.current !== turn);
   }, [chapters, story, storyId]);
 
-  if (story === null || !chapters || !scenes || !threads || !entries) return null;
+  const loading = story === null || !chapters || !scenes || !threads || !entries;
+  useOpening(loading);
+  if (loading) return null;
   if (!story || story.deletedAt) return <Navigate to="/biblioteca" replace />;
 
   return (

@@ -10,6 +10,7 @@ import { TopBar } from '../components/TopBar';
 import { OldAddressNotice } from '../components/OldAddressNotice';
 import { useStoryColor } from '../lib/coverColor';
 import { useAccount } from '../components/AccountDialogs';
+import { useOpening } from '../lib/opening';
 import { stashedStories } from '../sync/stash';
 import { chapterLabel, chapterName, plural, relativeTime } from '../lib/text';
 import './Library.css';
@@ -30,7 +31,9 @@ export function Library() {
   const recent = stories[0];
   const color = useStoryColor(recent);
 
-  if (!all || !chapters || !scenes) return null;
+  const loading = !all || !chapters || !scenes;
+  useOpening(loading);
+  if (loading) return null;
   const trashed = all.length - stories.length;
   const recentChapter = recent && chapters.find((c) => c.id === recent.lastChapterId);
 

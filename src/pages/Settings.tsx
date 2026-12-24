@@ -16,6 +16,7 @@ import { bringStashedStories, syncNow } from '../sync/engine';
 import { stashedStories } from '../sync/stash';
 import { NAME_MAX, removeImage, saveImage, saveName, useBannerUrl, usePhotoUrl, type Crop, type ImageKind, type Profile } from '../sync/profile';
 import { useStoryColor } from '../lib/coverColor';
+import { useOpening } from '../lib/opening';
 import { lastSentence } from '../lib/text';
 import { AUTO_SHEET, setSettings, SHEET_LABEL, THEME_LABEL, useSettings, type SheetColor, type Theme } from '../lib/settings';
 import '../components/AccountMenu.css';
@@ -44,6 +45,7 @@ export function Settings() {
   const section = sections.find((s) => s.id === secao);
   const stories = useLiveQuery(() => db.stories.orderBy('updatedAt').reverse().filter((s) => !isInTrash(s)).limit(3).toArray(), []);
   const color = useStoryColor(stories?.[0]);
+  useOpening(!stories);
 
   if (!section) return <Navigate to={`/configuracoes/${sections[0].id}`} replace />;
 

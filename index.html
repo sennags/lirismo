@@ -12,6 +12,161 @@
   </head>
   <body>
     <div id="root"></div>
+
+    <!--
+      The opening screen: shows before the app downloads, and src/lib/opening.ts takes it away.
+      Its style is here because the app's stylesheet comes later (vite.config.ts puts it after this).
+      The wall is the one of src/styles/wall.css without a story; the L and the quill, src/components/Logo.tsx.
+      The quill follows the same path that draws "irismo": change one, change the other.
+    -->
+    <style>
+      body {
+        margin: 0;
+      }
+      #abertura {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #24342c;
+        background: oklch(from #2f4a3f 0.34 min(c, 0.092) h);
+        color: #f4ecdb;
+        transition: opacity 0.35s;
+      }
+      [data-tema='meio'] #abertura {
+        background: #1f2a24;
+        background: oklch(from #2f4a3f 0.3 min(c, 0.08) h);
+      }
+      [data-tema='escuro'] #abertura {
+        background: #171d19;
+        background: oklch(from #2f4a3f 0.225 min(c, 0.068) h);
+      }
+      #abertura.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #abertura svg {
+        width: min(360px, 80vw);
+        overflow: visible;
+      }
+      .abertura-l,
+      .abertura-linha {
+        stroke-dasharray: 1;
+      }
+      .abertura-l {
+        animation: abertura-l 0.4s ease-out both;
+      }
+      .abertura-linha {
+        animation: abertura-linha 2.8s 0.3s ease-in-out infinite both;
+      }
+      .abertura-pingos {
+        animation: abertura-pingos 2.8s 0.3s infinite both;
+      }
+      .abertura-pena {
+        color: #d9a85a;
+        offset-path: path('M16.5 18C17.6 18.3 19.4 15 20.2 12C19.5 14.6 18.8 18 20.6 18C22.2 18 23.6 14.6 24.4 11.6C24.6 12.6 25.8 13 27.2 12.6C26.4 14.8 25.6 18 27.4 18C29 18 30.2 15 31 12C30.3 14.6 29.6 18 31.4 18C33.2 18 34.8 14.6 35.4 11.6C35.8 13.4 37.6 14.6 37.2 16.4C36.9 18 35 18.4 34 17.4C36 18.8 39.8 17.6 41 12.2L39.8 18C40.4 15 41.8 12 43.2 12C44.6 12 43.8 15 43.2 18C43.8 15 45.2 12 46.6 12C48 12 46.6 15.2 46.6 16.6C46.6 18 47.8 18.2 48.8 17.4C50 16.4 50.6 12.2 53 12.2C55 12.2 55.2 18 52.4 18C50 18 50.2 13 52.8 12.2C54.2 13.6 55.8 13.6 57.4 12.6');
+        offset-rotate: 0deg;
+        animation: abertura-pena 2.8s 0.3s ease-in-out infinite both, abertura-surge 0.2s 0.2s both;
+      }
+      #abertura div {
+        position: absolute;
+        opacity: 0;
+      }
+      #abertura p {
+        max-width: 22em;
+        margin: 28px 24px 0;
+        font: 16px/1.5 system-ui, sans-serif;
+        text-align: center;
+        animation: abertura-surge 0.4s 12s both;
+      }
+      @keyframes abertura-l {
+        from {
+          stroke-dashoffset: 1;
+        }
+      }
+      @keyframes abertura-linha {
+        0% {
+          stroke-dashoffset: 1;
+          opacity: 1;
+        }
+        50%,
+        80% {
+          stroke-dashoffset: 0;
+          opacity: 1;
+        }
+        95%,
+        100% {
+          stroke-dashoffset: 0;
+          opacity: 0;
+        }
+      }
+      /* The dots of the two i's, once the word is written. */
+      @keyframes abertura-pingos {
+        0%,
+        50% {
+          opacity: 0;
+        }
+        55%,
+        80% {
+          opacity: 1;
+        }
+        95%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes abertura-pena {
+        0%,
+        100% {
+          offset-distance: 0%;
+        }
+        50%,
+        80% {
+          offset-distance: 100%;
+        }
+      }
+      @keyframes abertura-surge {
+        from {
+          opacity: 0;
+        }
+      }
+      /* The name already written, and the quill resting at its end. */
+      @media (prefers-reduced-motion: reduce) {
+        .abertura-l,
+        .abertura-linha,
+        .abertura-pingos,
+        .abertura-pena {
+          animation: none;
+        }
+        .abertura-pena {
+          offset-distance: 100%;
+        }
+        #abertura {
+          transition: none;
+        }
+      }
+    </style>
+    <div id="abertura" role="status">
+      <svg viewBox="1.5 1 64 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Abrindo o Lirismo">
+        <path class="abertura-l" pathLength="1" stroke-width="1.6" d="M2.5 10C3.5 6 7 3 10.5 3C12.5 3 12.5 5.5 10.5 6.5C9 7.5 7.5 12 5.5 16.5C4.8 18 3 19 2.5 18C2 17 3.8 16.5 5.5 17.5C7.5 18.6 9.5 18.8 11 18C12.5 17.2 13.5 16.5 15 17.2C15.6 17.5 16 17.8 16.5 18" />
+        <path class="abertura-linha" pathLength="1" stroke-width="1" d="M16.5 18C17.6 18.3 19.4 15 20.2 12C19.5 14.6 18.8 18 20.6 18C22.2 18 23.6 14.6 24.4 11.6C24.6 12.6 25.8 13 27.2 12.6C26.4 14.8 25.6 18 27.4 18C29 18 30.2 15 31 12C30.3 14.6 29.6 18 31.4 18C33.2 18 34.8 14.6 35.4 11.6C35.8 13.4 37.6 14.6 37.2 16.4C36.9 18 35 18.4 34 17.4C36 18.8 39.8 17.6 41 12.2L39.8 18C40.4 15 41.8 12 43.2 12C44.6 12 43.8 15 43.2 18C43.8 15 45.2 12 46.6 12C48 12 46.6 15.2 46.6 16.6C46.6 18 47.8 18.2 48.8 17.4C50 16.4 50.6 12.2 53 12.2C55 12.2 55.2 18 52.4 18C50 18 50.2 13 52.8 12.2C54.2 13.6 55.8 13.6 57.4 12.6" />
+        <path class="abertura-pingos" stroke-width="1.3" d="M21 8.6v0M31.8 8.6v0" />
+        <g class="abertura-pena">
+          <path stroke-width="1.1" d="M0 0L1.4-1.9C1.9-4.9 3.8-7.6 7-8.8C5.6-5.6 3.8-3 1.4-1.9" />
+          <path stroke-width="0.6" d="M1.9-2.5L6.4-8" />
+        </g>
+      </svg>
+      <!-- Never seen: Safari only paints before the stylesheet arrives when the page has more than 200 letters. -->
+      <div aria-hidden="true">
+        O Lirismo é um lugar para planejar e escrever suas histórias: capítulos, personagens, cenas e os fios que você não pode
+        esquecer. Dê um título, escolha uma capa e vá direto para a primeira folha. Leia também as histórias que outras pessoas
+        publicaram, sem precisar de conta.
+      </div>
+      <p>Está demorando mais que o normal. Confira a internet e recarregue a página.</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
